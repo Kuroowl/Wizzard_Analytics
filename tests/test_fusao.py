@@ -1,0 +1,189 @@
+"""
+Testes da fusão de arquivos (Fase 5, 5.2): src/core/fusao.py.
+
+Rodar da raiz: python3 -m unittest tests.test_fusao
+"""
+import unittest
+
+import numpy as np
+import pandas as pd
+
+from src.core.arquivo import ORIGEM_ANALISE, ORIGEM_EIXO, ORIGEM_SIGMA, StatusCanal, Arquivo
+from src.core.fusao import EscolhaFusao, fundir, nome_curto
+from src.core.operations import amostragem as am
+from src.gui.estado import EstadoApp
+
+
+def ensaio(nome, n, t0=0.0, t1=10.0, fator=1.0):
+    t = np.linspace(t0, t1, n)
+    df = pd.DataFrame({'t': t, 'p': fator * np.sin(t), 'temp': 20 + t})
+    arq = Arquivo.criar_de_leitura(nome, df)
+    arq.mover_para_eixo_x('t')
+    arq.mover_para_eixo_y('p')
+    return arq
+
+
+def com_media_movel(arq):
+    """Registra uma média móvel de 'p' e faz o Add to file. Devolve o canal."""
+    params = {'n_pontos': 10, 'delta_x': 1.0}
+    r = am.executar_operacao('media_movel', arq.serie_do_canal('p', 't'), params)
+    no = arq.registrar_derivado('media_movel', params, r, 'p', 't')
+    return arq.adicionar_canal_derivado(no.id)
+
+
+class TestFundir(unittest.TestCase):
+
+    def setUp(self):
+        self.a = ensaio('ensaio1.csv', 101)
+        self.b = ensaio('ensaio2.csv', 51, 0, 5, fator=2)
+        self.dobro = self.a.adicionar_canal_calculado('dobro', self.a.df_editado['p'] * 2, "col['p']*2")
+        self.mm = com_media_movel(self.a)
+
+    def fundir_padrao(self, **kw):
+        return fundir('D', [
+            EscolhaFusao(self.a, colunas=['p', self.dobro], analises=[self.mm.nome]),
+            EscolhaFusao(self.b, colunas=['p', 'temp']),
+        ], **kw)
+
+    def test_blocos_e_x_comum(self):
+        d = self.fundir_padrao()
+        self.assertTrue(d.fundido)
+        self.assertEqual(d.eixo_comum, 't')
+        self.assertEqual([b.nome for b in d.blocos], ['ensaio1', self.mm.rotulo, 'ensaio2'])
+        self.assertEqual([b.origem for b in d.blocos], ['ensaio1.csv', 'ensaio1.csv', 'ensaio2.csv'])
+        self.assertEqual([len(b) for b in d.blocos], [101, 10, 51])
+        for bloco in d.blocos:
+            self.assertIn(bloco.eixo_x, bloco.colunas)
+            self.assertEqual(d.canais[bloco.eixo_x].origem, ORIGEM_EIXO)
+            self.assertEqual(d.canais[bloco.eixo_x].status, StatusCanal.OCULTO)
+        self.assertEqual(d.info['fundido_de'], ['ensaio1.csv', 'ensaio2.csv'])
+        self.assertEqual(len(d.arvore), 0)               # a árvore de A não vem
+        self.assertEqual(d.canais_derivados, {})
+
+    def test_rotulos_repetidos_ganham_a_origem(self):
+        d = self.fundir_padrao()
+        visiveis = [d.rotulo(c) for c in d.colunas_visiveis()]
+        self.assertEqual(visiveis, ['p (ensaio1)', 'dobro', self.mm.rotulo, 'p (ensaio2)', 'temp'])
+        self.assertEqual(len(set(d.colunas_de_dados())), len(d.colunas_de_dados()))
+
+    def test_valores_copiados(self):
+        d = self.fundir_padrao()
+        b_a, b_mm, b_b = d.blocos
+        p_a = next(c for c in b_a.colunas if d.rotulo(c) == 'p (ensaio1)')
+        np.testing.assert_allclose(b_a.df_editado[p_a], self.a.df_editado['p'])
+        y_mm = next(c for c in b_mm.colunas if d.canais[c].origem == ORIGEM_ANALISE)
+        np.testing.assert_allclose(b_mm.df_editado[y_mm], self.mm.serie.y)
+        np.testing.assert_allclose(b_mm.df_editado[b_mm.eixo_x], self.mm.serie.x)
+
+    def test_sigma_da_media_movel(self):
+        d = self.fundir_padrao()
+        b_mm = d.blocos[1]
+        y_mm = next(c for c in b_mm.colunas if d.canais[c].origem == ORIGEM_ANALISE)
+        sigma = d.canais[y_mm].coluna_sigma
+        self.assertEqual(d.canais[sigma].origem, ORIGEM_SIGMA)
+        self.assertEqual(d.canais[sigma].status, StatusCanal.OCULTO)
+        np.testing.assert_allclose(b_mm.df_editado[sigma], self.mm.serie.sigma)
+
+    def test_calculada_guarda_a_formula_com_a_origem(self):
+        d = self.fundir_padrao()
+        canal = next(c for c in d.canais.values() if c.rotulo == 'dobro')
+        self.assertEqual(canal.origem, 'calculado')
+        self.assertEqual(canal.formula, "ensaio1.csv: col['p']*2")
+
+    def test_copia_independente(self):
+        d = self.fundir_padrao()
+        antes = d.blocos[0].df_editado.copy()
+        self.a.cortar_dados('t', 2, 4)
+        self.a.df_editado['p'] *= 0
+        pd.testing.assert_frame_equal(d.blocos[0].df_editado, antes)
+        x_b = d.blocos[2].eixo_x
+        d.cortar_dados(x_b, 1, 2)                         # corte em D fica em D
+        self.assertEqual(len(self.b.df_editado), 51)
+
+    def test_d_funciona_por_dentro(self):
+        d = self.fundir_padrao()
+        b_b = d.blocos[2]
+        p_b = next(c for c in b_b.colunas if d.rotulo(c) == 'p (ensaio2)')
+        s = d.serie_do_canal(p_b, b_b.eixo_x)
+        no = d.registrar_derivado('downsampling', {'n_pontos': 5},
+                                  am.executar_operacao('downsampling', s, {'n_pontos': 5}), p_b, b_b.eixo_x)
+        self.assertEqual(len(no.serie), 5)
+
+    def test_preferencias_acompanham(self):
+        self.a.preferencias.preferencias_do_canal('p').cor = '#ff0000'
+        d = self.fundir_padrao()
+        p_a = next(c for c in d.canais if d.rotulo(c) == 'p (ensaio1)')
+        self.assertEqual(d.preferencias.por_canal[p_a].cor, '#ff0000')
+        d.preferencias.por_canal[p_a].cor = '#00ff00'
+        self.assertEqual(self.a.preferencias.por_canal['p'].cor, '#ff0000')
+
+    def test_rotulo_do_eixo_comum(self):
+        self.assertEqual(self.fundir_padrao(rotulo_eixo='Tempo (s)').eixo_comum, 'Tempo (s)')
+
+    def test_so_analises_usam_o_x_delas(self):
+        d = fundir('D', [EscolhaFusao(self.a, analises=[self.mm.nome]), EscolhaFusao(self.b, colunas=['p'])])
+        self.assertEqual(len(d.blocos), 2)
+
+    def test_aviso_de_analise_desatualizada(self):
+        self.a.cortar_dados('t', 1, 9)
+        d = self.fundir_padrao()
+        self.assertTrue(any('desatualizada' in a for a in d.avisos))
+
+
+class TestFundirRecusas(unittest.TestCase):
+
+    def setUp(self):
+        self.a = ensaio('a.csv', 21)
+        self.b = ensaio('b.csv', 21)
+
+    def test_precisa_de_dois_arquivos(self):
+        with self.assertRaisesRegex(ValueError, '2 arquivos'):
+            fundir('D', [EscolhaFusao(self.a, colunas=['p']), EscolhaFusao(self.b)])
+        with self.assertRaisesRegex(ValueError, '2 arquivos'):
+            fundir('D', [EscolhaFusao(self.a, colunas=['p']), EscolhaFusao(self.a, colunas=['temp'])])
+
+    def test_nome(self):
+        with self.assertRaisesRegex(ValueError, 'nome'):
+            fundir('  ', [EscolhaFusao(self.a, colunas=['p']), EscolhaFusao(self.b, colunas=['p'])])
+
+    def test_precisa_de_x(self):
+        self.b.remover_da_selecao_eixos('t')
+        with self.assertRaisesRegex(ValueError, 'X de'):
+            fundir('D', [EscolhaFusao(self.a, colunas=['p']), EscolhaFusao(self.b, colunas=['p'])])
+        d = fundir('D', [EscolhaFusao(self.a, colunas=['p']), EscolhaFusao(self.b, colunas=['p'], eixo_x='t')])
+        self.assertEqual(len(d.blocos), 2)
+
+    def test_coluna_excluida(self):
+        self.b.excluir_canal('temp')
+        with self.assertRaisesRegex(ValueError, 'não existe'):
+            fundir('D', [EscolhaFusao(self.a, colunas=['p']), EscolhaFusao(self.b, colunas=['temp'])])
+
+    def test_analise_de_outro_x(self):
+        mm = com_media_movel(self.a)
+        with self.assertRaisesRegex(ValueError, 'calculada com X'):
+            fundir('D', [EscolhaFusao(self.a, analises=[mm.nome], eixo_x='temp'),
+                         EscolhaFusao(self.b, colunas=['p'])])
+
+
+class TestEstado(unittest.TestCase):
+
+    def test_abrir_fundido(self):
+        estado = EstadoApp()
+        estado.adicionar_arquivo('a.csv', pd.DataFrame({'t': [0.0, 1.0], 'p': [1.0, 2.0]}))
+        estado.adicionar_arquivo('b.csv', pd.DataFrame({'t': [0.0, 1.0], 'p': [3.0, 4.0]}))
+        a, b = estado.arquivos['a.csv'], estado.arquivos['b.csv']
+        nome = estado.nome_livre('a.csv')
+        self.assertEqual(nome, 'a.csv (2)')
+        d = fundir(nome, [EscolhaFusao(a, colunas=['p'], eixo_x='t'), EscolhaFusao(b, colunas=['p'], eixo_x='t')])
+        estado.adicionar_arquivo_fundido(d)
+        self.assertIs(estado.arquivos['a.csv (2)'], d)
+        with self.assertRaisesRegex(ValueError, 'Já existe'):
+            estado.adicionar_arquivo_fundido(d)
+
+    def test_nome_curto(self):
+        self.assertEqual(nome_curto('ensaio1.csv'), 'ensaio1')
+        self.assertEqual(nome_curto('dados'), 'dados')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -92,6 +92,7 @@ Wizzard_Analytics/
     ├── core/                      # 3. LÓGICA: dados e cálculos, sem nada de Dash
     │   ├── arquivo.py             # Arquivo, Canal e preferências; regras de leitura (recusa, índice implícito); corte; árvore de derivados
     │   ├── bloco.py               # Bloco: uma tabela cujas colunas se alinham linha a linha (arquivo comum = 1 bloco; fundido = vários)
+    │   ├── fusao.py               # Fundir arquivos: monta o arquivo novo (um bloco por origem, X comum, nomes)
     │   ├── derivados.py           # Nova Amostragem: Serie (x/y com tamanho próprio) e árvore de proveniência
     │   ├── extractor.py           # Leitura e limpeza de TXT/CSV
     │   ├── rotulos.py             # Rótulo exibido -> nome interno de coluna
@@ -181,4 +182,5 @@ Botões que nascem dentro de listas reconstruídas por callbacks (canais, abas, 
    * ✅ 4.10 Apply / Add to file: OK vira Apply (desmarca a operação e seleciona a análise nova); Add to file sai da configuração para a seção "Análise selecionada" (com 👁 Mostrar no gráfico) e funciona a qualquer momento sobre a análise clicada; excluir na árvore tira do arquivo os canais da cadeia, com confirmação.
 5. ⏳ Fundir arquivos (branch `merge`): juntar colunas e análises finalizadas de vários arquivos num arquivo novo, onde tudo funciona como num arquivo comum. Cada arquivo de origem vira um **bloco** (a sua tabela, com o seu X); os dados só se misturam em operações explícitas (juntar pontos, média entre arquivos).
    * ✅ 5.1 Core: o arquivo passa a ser uma lista de blocos. Arquivo lido do disco = 1 bloco, sem mudança visível. Cada coluna sabe em que bloco está; calculadora, corte e séries trabalham na tabela da coluna; colunas de tabelas diferentes não se combinam linha a linha.
+   * ✅ 5.2 Core: `fundir()` monta o arquivo novo a partir do que foi escolhido em cada arquivo (colunas + o X dele, análises finalizadas com σ). Um bloco para a tabela de cada arquivo e um para cada análise; o X de cada bloco é o X comum do arquivo fundido. Rótulos repetidos ganham o nome do arquivo ("p (ensaio1)"); estilos das curvas vêm junto; é uma cópia (A e D não se afetam). Ainda sem tela.
 6. ⏳ Revisar arquitetura: `allow_duplicate`, `EstadoApp`, renderização excessiva, cache do gráfico.

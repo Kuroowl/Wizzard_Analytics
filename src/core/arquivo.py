@@ -40,6 +40,12 @@ from src.core.rotulos import sanitizar_rotulo_para_nome_coluna
 ORIGEM_INDICE = "indice"
 ROTULO_INDICE = "índice"
 
+# Origens dos canais de um arquivo fundido (src/core/fusao.py): o X de cada
+# bloco, uma análise importada (o y′ dela) e o σ dessa análise.
+ORIGEM_EIXO = "eixo"
+ORIGEM_ANALISE = "analise"
+ORIGEM_SIGMA = "sigma"
+
 
 class ArquivoComVariosBlocos(RuntimeError):
     """
@@ -66,9 +72,12 @@ class Canal:
     """
     nome_interno: str
     rotulo: str
-    origem: str = "original"          # "original" | "calculado" | "indice"
+    origem: str = "original"          # "original" | "calculado" | "indice" | "eixo" | "analise" | "sigma"
     status: StatusCanal = StatusCanal.VISIVEL
     formula: str | None = None        # ex: "media(['A', 'B'])" — auditoria de canal calculado
+    # Coluna (do mesmo bloco) com a incerteza de cada valor deste canal — num
+    # arquivo fundido, o σ de uma média móvel importada. None = sem σ.
+    coluna_sigma: str | None = None
     _historico_rotulos: list = field(default_factory=list, repr=False)
 
     @property
@@ -315,6 +324,15 @@ class Arquivo:
     # e quais delas estão no eixo Y do gráfico (na ordem do clique).
     canais_derivados: dict = field(default_factory=dict)
     eixos_y_derivados: list = field(default_factory=list)
+
+    # --- Arquivo fundido (Fase 5) --------------------------------------
+    # Rótulo do X comum ("X equivalente") de um arquivo fundido: o X de
+    # cada bloco (Bloco.eixo_x) é "o mesmo eixo". None = arquivo comum.
+    eixo_comum: str | None = None
+
+    @property
+    def fundido(self) -> bool:
+        return self.eixo_comum is not None
 
     def __post_init__(self):
         if not self.blocos:

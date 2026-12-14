@@ -34,16 +34,21 @@ class Bloco:
     df_editado   cópia de trabalho: colunas calculadas entram aqui, cortes
                  (aparar/excluir) mexem aqui
     origem       de que arquivo o bloco veio num merge (None = lido do disco)
+    eixo_x       num arquivo fundido, a coluna deste bloco que é o X comum
+                 (Arquivo.eixo_comum). None num arquivo comum: lá o X é
+                 qualquer coluna que o usuário escolher.
     """
     nome: str
     df_original: pd.DataFrame
     df_editado: pd.DataFrame
     origem: str | None = None
+    eixo_x: str | None = None
 
     @classmethod
-    def de_tabela(cls, nome: str, df: pd.DataFrame, origem: str | None = None) -> 'Bloco':
+    def de_tabela(cls, nome: str, df: pd.DataFrame, origem: str | None = None,
+                  eixo_x: str | None = None) -> 'Bloco':
         """Bloco novo a partir de uma tabela: original e cópia de trabalho iguais."""
-        return cls(nome=nome, df_original=df.copy(), df_editado=df.copy(), origem=origem)
+        return cls(nome=nome, df_original=df.copy(), df_editado=df.copy(), origem=origem, eixo_x=eixo_x)
 
     @property
     def colunas(self) -> list:

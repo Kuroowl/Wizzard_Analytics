@@ -46,6 +46,23 @@ class EstadoApp:
         # callback de upload, que mostra o erro do mago e não abre aba.
         self.arquivos[nome_arquivo] = Arquivo.criar_de_leitura(nome_arquivo, df, avisos, info)
 
+    def adicionar_arquivo_fundido(self, arquivo):
+        """
+        Abre um arquivo montado pela fusão (src/core/fusao.py). O nome não
+        pode repetir o de um arquivo já aberto (é a chave da aba).
+        """
+        if arquivo.nome in self.arquivos:
+            raise ValueError(f"Já existe um arquivo aberto chamado '{arquivo.nome}'.")
+        self.arquivos[arquivo.nome] = arquivo
+
+    def nome_livre(self, base):
+        """'fundido' -> 'fundido (2)', '(3)'... se já houver uma aba com esse nome."""
+        nome, n = base, 1
+        while nome in self.arquivos:
+            n += 1
+            nome = f'{base} ({n})'
+        return nome
+
     def remover_arquivo(self, nome_arquivo):
         """Remove o arquivo e limpa os canais dele da seleção global."""
         if nome_arquivo in self.arquivos:
