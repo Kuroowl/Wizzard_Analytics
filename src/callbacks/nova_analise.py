@@ -416,7 +416,7 @@ def registrar_callbacks_nova_analise(app, estado):
 
         elif tipo_destino == 'existente':
             # --- Sobrescreve uma coluna JÁ EXISTENTE ---
-            if not coluna_destino or coluna_destino not in arquivo.df_editado.columns:
+            if not coluna_destino or not arquivo.tem_coluna(coluna_destino):
                 return _sem_mudanca_de_conteudo(Feedback.aviso('Escolha qual coluna sobrescrever antes de criar.'))
 
             # Sobrescrever os DADOS de uma coluna que já existe pode mudar

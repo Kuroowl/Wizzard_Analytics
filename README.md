@@ -91,6 +91,7 @@ Wizzard_Analytics/
     │
     ├── core/                      # 3. LÓGICA: dados e cálculos, sem nada de Dash
     │   ├── arquivo.py             # Arquivo, Canal e preferências; regras de leitura (recusa, índice implícito); corte; árvore de derivados
+    │   ├── bloco.py               # Bloco: uma tabela cujas colunas se alinham linha a linha (arquivo comum = 1 bloco; fundido = vários)
     │   ├── derivados.py           # Nova Amostragem: Serie (x/y com tamanho próprio) e árvore de proveniência
     │   ├── extractor.py           # Leitura e limpeza de TXT/CSV
     │   ├── rotulos.py             # Rótulo exibido -> nome interno de coluna
@@ -178,4 +179,6 @@ Botões que nascem dentro de listas reconstruídas por callbacks (canais, abas, 
    * ✅ 4.8 Ajustes: análises no painel de edição (cor/espessura/estilo/marcador), barras de erro ±σ das médias móveis no gráfico, sair do modo apaga os olhos, árvore mostra canais com análises mesmo fora do Y.
    * ✅ 4.9 Análise da calculadora na árvore: conta feita com análises (ex.: média A + média B) vira nó com várias origens, ligado a elas por um braço na árvore; serve de origem para novas análises, o Recalcular refaz a conta depois das origens e excluir uma origem leva a análise junto.
    * ✅ 4.10 Apply / Add to file: OK vira Apply (desmarca a operação e seleciona a análise nova); Add to file sai da configuração para a seção "Análise selecionada" (com 👁 Mostrar no gráfico) e funciona a qualquer momento sobre a análise clicada; excluir na árvore tira do arquivo os canais da cadeia, com confirmação.
-5. ⏳ Revisar arquitetura: `allow_duplicate`, `EstadoApp`, renderização excessiva, cache do gráfico.
+5. ⏳ Fundir arquivos (branch `merge`): juntar colunas e análises finalizadas de vários arquivos num arquivo novo, onde tudo funciona como num arquivo comum. Cada arquivo de origem vira um **bloco** (a sua tabela, com o seu X); os dados só se misturam em operações explícitas (juntar pontos, média entre arquivos).
+   * ✅ 5.1 Core: o arquivo passa a ser uma lista de blocos. Arquivo lido do disco = 1 bloco, sem mudança visível. Cada coluna sabe em que bloco está; calculadora, corte e séries trabalham na tabela da coluna; colunas de tabelas diferentes não se combinam linha a linha.
+6. ⏳ Revisar arquitetura: `allow_duplicate`, `EstadoApp`, renderização excessiva, cache do gráfico.

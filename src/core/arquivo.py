@@ -24,6 +24,7 @@ from enum import Enum
 import numpy as np
 import pandas as pd
 
+from src.core.bloco import Bloco
 from src.core.derivados import (
     OPERACAO_CALCULADORA, PARAMETROS_NA_UNIDADE_DE_X, ArvoreDerivados, CanalDerivado, DerivadoDuplicado, NoDerivado,
     PendenciaRecalculo, PreviewAmostragem, RelatorioRecalculo, Serie, parametros_iguais,
@@ -38,6 +39,14 @@ from src.core.rotulos import sanitizar_rotulo_para_nome_coluna
 # numérica: o número da amostra (0, 1, 2...) vira o eixo X implícito.
 ORIGEM_INDICE = "indice"
 ROTULO_INDICE = "índice"
+
+
+class ArquivoComVariosBlocos(RuntimeError):
+    """
+    Pediram 'a tabela' (df_editado/df_original) de um arquivo que tem
+    vários blocos. É erro de programação, não do usuário: o código que
+    chegou aqui ainda não sabe lidar com arquivo fundido.
+    """
 
 
 class StatusCanal(Enum):
@@ -244,17 +253,23 @@ class Arquivo:
     """
     Um arquivo carregado: seus dados, seus canais e seu gráfico.
 
-    - df_original: nunca é modificado depois da leitura. Serve pra
-      resetar o arquivo do zero se o usuário quiser desfazer tudo.
-    - df_editado: cópia de trabalho — é nela que canais calculados
-      entram e onde qualquer operação (filtro, corte, amostragem)
-      mexe. Canais excluídos continuam fisicamente aqui (soft-delete).
+    - blocos: as tabelas do arquivo (src/core/bloco.py). Um arquivo lido
+      do disco tem UM bloco; um arquivo fundido (Fase 5) tem um por
+      origem, cada um com a sua tabela. Cada bloco tem o seu df_original
+      (nunca modificado) e o seu df_editado (cópia de trabalho: canais
+      calculados entram nela, cortes mexem nela, canais excluídos
+      continuam nela — soft-delete). Os nomes internos das colunas são
+      únicos no arquivo inteiro.
+    - df_original / df_editado: atalhos para a tabela de um arquivo de
+      bloco ÚNICO (o caso de sempre). Num arquivo com vários blocos eles
+      levantam ArquivoComVariosBlocos — código que ainda pensa em "uma
+      tabela só" falha alto em vez de usar a tabela errada; o caminho é
+      bloco_da_coluna / tabela_da_coluna.
     - figura: cache da última figura Plotly montada. É a ÚNICA fonte
       de verdade sobre "tem gráfico gerado ou não" (ver grafico_gerado).
     """
     nome: str
-    df_original: pd.DataFrame
-    df_editado: pd.DataFrame
+    blocos: list = field(default_factory=list)
     avisos: list = field(default_factory=list)
     info: dict = field(default_factory=dict)
     canais: dict[str, Canal] = field(default_factory=dict)
@@ -302,13 +317,78 @@ class Arquivo:
     eixos_y_derivados: list = field(default_factory=list)
 
     def __post_init__(self):
-        # Registra um Canal pra cada coluna que já veio no df, se ainda
+        if not self.blocos:
+            raise ValueError(f"O arquivo '{self.nome}' precisa de pelo menos um bloco de dados.")
+        vistas = set()
+        for bloco in self.blocos:
+            repetidas = vistas.intersection(bloco.colunas)
+            if repetidas:
+                raise ValueError(f"Colunas repetidas entre blocos de '{self.nome}': {sorted(repetidas)}.")
+            vistas.update(bloco.colunas)
+        # Registra um Canal pra cada coluna que já veio nos blocos, se ainda
         # não foi passado nenhum registro explícito de canais.
         if not self.canais:
             ocultas = set(self.colunas_ocultas_iniciais)
-            for coluna in self.df_editado.columns:
+            for coluna in self.colunas_de_dados():
                 status = StatusCanal.OCULTO if coluna in ocultas else StatusCanal.VISIVEL
                 self.canais[coluna] = Canal(nome_interno=coluna, rotulo=str(coluna), status=status)
+
+    # --- Blocos (tabelas) ----------------------------------------------
+
+    def _bloco_unico(self) -> Bloco:
+        if len(self.blocos) != 1:
+            raise ArquivoComVariosBlocos(
+                f"'{self.nome}' tem {len(self.blocos)} blocos de dados: não existe uma tabela única "
+                "(use bloco_da_coluna/tabela_da_coluna).")
+        return self.blocos[0]
+
+    @property
+    def df_original(self) -> pd.DataFrame:
+        """A tabela como lida, num arquivo de bloco único."""
+        return self._bloco_unico().df_original
+
+    @property
+    def df_editado(self) -> pd.DataFrame:
+        """A tabela de trabalho, num arquivo de bloco único."""
+        return self._bloco_unico().df_editado
+
+    @df_editado.setter
+    def df_editado(self, df: pd.DataFrame) -> None:
+        self._bloco_unico().df_editado = df
+
+    def colunas_de_dados(self) -> list:
+        """Todas as colunas de todos os blocos, na ordem dos blocos."""
+        return [coluna for bloco in self.blocos for coluna in bloco.colunas]
+
+    def tem_coluna(self, nome_interno: str) -> bool:
+        """True se a coluna existe em algum bloco (mesmo excluída — soft-delete)."""
+        return any(bloco.tem_coluna(nome_interno) for bloco in self.blocos)
+
+    def bloco_da_coluna(self, nome_interno: str) -> Bloco:
+        for bloco in self.blocos:
+            if bloco.tem_coluna(nome_interno):
+                return bloco
+        raise KeyError(f"A coluna '{nome_interno}' não existe nos dados.")
+
+    def tabela_da_coluna(self, nome_interno: str) -> pd.DataFrame:
+        """A tabela de trabalho (df_editado) do bloco onde a coluna está."""
+        return self.bloco_da_coluna(nome_interno).df_editado
+
+    def bloco_das_colunas(self, nomes) -> Bloco:
+        """
+        O bloco comum a todas as colunas 'nomes' — elas só se combinam linha
+        a linha se estiverem na mesma tabela. Sem colunas: o bloco único do
+        arquivo. ValueError se vêm de blocos diferentes.
+        """
+        nomes = list(nomes)
+        if not nomes:
+            return self._bloco_unico()
+        blocos = {id(self.bloco_da_coluna(n)): self.bloco_da_coluna(n) for n in nomes}
+        if len(blocos) > 1:
+            origens = ', '.join(f"'{b.nome}'" for b in blocos.values())
+            raise ValueError(f'as colunas vêm de tabelas diferentes ({origens}): '
+                             'só colunas da mesma tabela se combinam linha a linha.')
+        return next(iter(blocos.values()))
 
     # --- Gráfico ---------------------------------------------------
 
@@ -354,8 +434,7 @@ class Arquivo:
 
         arquivo = cls(
             nome=nome,
-            df_original=df.copy(),
-            df_editado=df.copy(),
+            blocos=[Bloco.de_tabela(nome, df)],
             avisos=avisos,
             info=info,
             colunas_ocultas_iniciais=nao_numericas,
@@ -576,28 +655,32 @@ class Arquivo:
     def nome_interno_livre(self, rotulo: str) -> str:
         """
         Nome de coluna interno (sem espaço/acento/símbolo) derivado de
-        'rotulo' e que ainda não existe em df_editado: 'Potência (W)' ->
-        'Potencia_W', e se já existir -> 'Potencia_W_2', '_3'...
+        'rotulo' e que ainda não existe em NENHUM bloco do arquivo:
+        'Potência (W)' -> 'Potencia_W', e se já existir -> 'Potencia_W_2',
+        '_3'...
         """
         base = sanitizar_rotulo_para_nome_coluna(rotulo)
         nome, sufixo = base, 1
-        while nome in self.df_editado.columns:
+        while self.tem_coluna(nome):
             sufixo += 1
             nome = f'{base}_{sufixo}'
         return nome
 
-    def adicionar_canal_calculado(self, rotulo: str, valores, formula: str) -> str:
+    def adicionar_canal_calculado(self, rotulo: str, valores, formula: str,
+                                  bloco: Bloco | None = None) -> str:
         """
-        Grava 'valores' como uma coluna NOVA em df_editado (nome interno
-        único gerado a partir do rótulo) e registra o Canal como
+        Grava 'valores' como uma coluna NOVA na tabela de 'bloco' (nome
+        interno único gerado a partir do rótulo) e registra o Canal como
         "calculado", com a fórmula guardada pra auditoria. O rótulo exibido
         continua sendo o texto livre digitado. Devolve o nome interno.
+        Sem 'bloco': o bloco único do arquivo.
 
         Uma coluna nova nasce fora da seleção de eixos, então não mexe no
         gráfico já desenhado — quem chama decide se ela vai pra algum eixo.
         """
+        bloco = bloco or self._bloco_unico()
         nome = self.nome_interno_livre(rotulo)
-        self.df_editado[nome] = valores
+        bloco.df_editado[nome] = valores
         self.registrar_canal(nome, rotulo=rotulo, origem="calculado", formula=formula)
         return nome
 
@@ -607,9 +690,7 @@ class Arquivo:
         o Canal como "calculado" (com a fórmula). O rótulo não muda. Invalida
         o cache da figura: a coluna pode estar desenhada no gráfico.
         """
-        if nome_interno not in self.df_editado.columns:
-            raise KeyError(f"Coluna '{nome_interno}' não existe em df_editado.")
-        self.df_editado[nome_interno] = valores
+        self.tabela_da_coluna(nome_interno)[nome_interno] = valores
         canal = self.canais.get(nome_interno) or self.registrar_canal(nome_interno)
         canal.origem = "calculado"
         canal.formula = formula
@@ -623,14 +704,16 @@ class Arquivo:
         """
         'aparar': mantém só o trecho entre os limites; 'excluir': remove o
         trecho. Os limites podem vir em qualquer ordem (são os dois cliques
-        no gráfico). Todas as colunas mudam — derivados ficam desatualizados.
+        no gráfico). Corta a tabela (bloco) onde está 'eixo_x': todas as
+        colunas dela mudam — derivados ficam desatualizados.
         """
         if modo not in ('aparar', 'excluir'):
             raise ValueError(f"modo deve ser 'aparar' ou 'excluir', não {modo!r}.")
         minimo, maximo = sorted((limite_a, limite_b))
         cortar = excluir_dados if modo == 'excluir' else aparar_dados
-        self.df_editado = cortar(self.df_editado, eixo_x, minimo, maximo)
-        self._dados_alterados(self.df_editado.columns)
+        bloco = self.bloco_da_coluna(eixo_x)
+        bloco.df_editado = cortar(bloco.df_editado, eixo_x, minimo, maximo)
+        self._dados_alterados(bloco.colunas)
         self.preview_amostragem = None     # calculado sobre os dados de antes do corte
         self.invalidar_grafico()
 
@@ -641,8 +724,12 @@ class Arquivo:
     # --- Nova Amostragem: séries e árvore de derivados ---------------
 
     def serie_do_canal(self, canal_y: str, eixo_x: str) -> Serie:
-        """Os dados ATUAIS (df_editado) de um canal contra um eixo X, como Serie."""
-        return Serie.de_colunas(self.df_editado, eixo_x, canal_y)
+        """
+        Os dados ATUAIS de um canal contra um eixo X, como Serie. Os dois
+        precisam estar na mesma tabela (bloco) — linha i de um com linha i
+        do outro.
+        """
+        return Serie.de_colunas(self.bloco_das_colunas([canal_y, eixo_x]).df_editado, eixo_x, canal_y)
 
     def serie_de_origem(self, canal_y: str, eixo_x: str, id_no: str | None = None) -> Serie:
         """

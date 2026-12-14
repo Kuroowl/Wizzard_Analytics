@@ -529,14 +529,14 @@ def preview_desta_configuracao(arquivo, operacao, canal_y, eixo_x, pai=None):
 
 
 def canais_do_grafico(arquivo):
-    return [c for c in arquivo.eixos_y_manual if c in arquivo.df_editado.columns]
+    return [c for c in arquivo.eixos_y_manual if arquivo.tem_coluna(c)]
 
 
 def raizes_da_arvore(arquivo):
     """Os canais do Y e, depois, os que têm análises (histórico) mesmo fora do Y."""
     canais_y = canais_do_grafico(arquivo)
     com_analises = [c for c in arquivo.arvore.canais_com_derivados()
-                    if c not in canais_y and c in arquivo.df_editado.columns]
+                    if c not in canais_y and arquivo.tem_coluna(c)]
     return canais_y + com_analises
 
 

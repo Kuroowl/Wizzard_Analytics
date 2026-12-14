@@ -153,7 +153,7 @@ def calc_criar_desabilitado(tokens_expressao, tipo_destino, nome_novo_canal, col
 # Domínio da expressão: tabela (colunas) OU análises (x', y')
 # ============================================================================
 # Tokens de dados na expressão:
-#   col['nome']   coluna da tabela (df_editado)
+#   col['nome']   coluna da tabela (df_editado do bloco dela)
 #   der['nome']   y' de uma análise de 'Análises do arquivo' (Add)
 #   derx['nome']  x' dessa análise
 # Uma análise tem tamanho e X próprios: não se mistura com colunas da tabela
@@ -263,7 +263,7 @@ def _avaliar(codigo, arquivo, estado, base, series=None):
     """
     Avalia 'codigo' (a concatenação dos 'codigo' de cada token
     clicado, ver 'calc-expressao-store' em layout.py) contra as
-    colunas de 'arquivo.df_editado' e devolve uma pd.Series pronta
+    colunas da tabela do arquivo (o bloco delas) e devolve uma pd.Series pronta
     pra virar uma coluna nova.
 
     'estado' (o EstadoApp global) é necessário agora porque
@@ -324,11 +324,16 @@ def _avaliar(codigo, arquivo, estado, base, series=None):
     if faltando < 0:
         raise ValueError("tem um ')' sobrando sem um '(' pra combinar.")
 
-    df = arquivo.df_editado
+    # Domínio da tabela: as colunas da expressão se combinam linha a linha,
+    # então precisam estar na mesma tabela (bloco) do arquivo — num arquivo
+    # comum há uma só. Colunas que não existem (mais) ficam de fora daqui:
+    # o eval abaixo dá a mensagem certa pra elas (KeyError).
     # 'base' None = domínio da tabela; senão a Serie (x', y') que dá o
     # tamanho e o x' do resultado, e 'series' as análises disponíveis como
     # der/derx ({nome: Serie}) — só as do mesmo tamanho.
     if base is None:
+        usadas = [nome for tipo, _, nome in _REF_DADO.findall(codigo) if tipo == 'col']
+        df = arquivo.bloco_das_colunas([n for n in usadas if arquivo.tem_coluna(n)]).df_editado
         indice = df.index
         col = {nome: df[nome] for nome in df.columns}
         der, derx = {}, {}

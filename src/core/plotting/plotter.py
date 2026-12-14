@@ -103,7 +103,7 @@ def colunas_plotadas(estado, aba_ativa):
     arquivo = estado.arquivos.get(aba_ativa)
     if arquivo is None:
         return []
-    return [col for col in arquivo.eixos_y_manual if col in arquivo.df_editado.columns]
+    return [col for col in arquivo.eixos_y_manual if arquivo.tem_coluna(col)]
 
 
 def resolver_eixo_x(estado, arquivo):
@@ -611,7 +611,7 @@ def cor_do_canal_derivado(arquivo, nome):
 
 
 def colunas_plotadas_do_arquivo(arquivo):
-    return [col for col in arquivo.eixos_y_manual if col in arquivo.df_editado.columns]
+    return [col for col in arquivo.eixos_y_manual if arquivo.tem_coluna(col)]
 
 
 def curvas_editaveis(arquivo):
