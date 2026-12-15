@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 from src.core.arquivo import (
-    ORIGEM_ANALISE, ORIGEM_EIXO, ORIGEM_SIGMA, Arquivo, StatusCanal,
+    EIXO_COMUM, ORIGEM_ANALISE, ORIGEM_EIXO, ORIGEM_EIXO_COMUM, ORIGEM_SIGMA, Arquivo, StatusCanal,
 )
 from src.core.bloco import Bloco
 from src.core.rotulos import sanitizar_rotulo_para_nome_coluna
@@ -238,7 +238,7 @@ def fundir(nome: str, escolhas: list, rotulo_eixo: str | None = None) -> Arquivo
     itens, blocos_brutos, avisos, rotulos_x = plano.itens, plano.blocos, plano.avisos, plano.rotulos_x
 
     # Nomes internos únicos em D, a partir dos rótulos finais.
-    usados, nomes = set(), []
+    usados, nomes = {EIXO_COMUM}, []
     for item in itens:
         base = sanitizar_rotulo_para_nome_coluna(item.rotulo) or 'coluna'
         nome_interno, n = base, 1
@@ -269,6 +269,11 @@ def fundir(nome: str, escolhas: list, rotulo_eixo: str | None = None) -> Arquivo
             fundido.canais[nomes[item.sigma_de]].coluna_sigma = nome_interno
         if item.prefs is not None:
             fundido.preferencias.por_canal[nome_interno] = copy.deepcopy(item.prefs)
+    # O X comum: um canal sem coluna (cada curva usa o X da tabela dela),
+    # já na caixa X: — clicar nas curvas da lista põe direto no Y.
+    fundido.registrar_canal(EIXO_COMUM, rotulo=fundido.eixo_comum, origem=ORIGEM_EIXO_COMUM)
+    fundido.mover_para_eixo_x(EIXO_COMUM)
+    fundido.invalidar_grafico()
     return fundido
 
 

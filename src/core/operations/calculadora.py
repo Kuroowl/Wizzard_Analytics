@@ -172,10 +172,21 @@ class ResultadoCalculo:
     """
     valores: pd.Series
     analise: str | None = None
+    bloco: object = None      # domínio da tabela: o Bloco (tabela) das colunas usadas
 
     @property
     def em_analise(self) -> bool:
         return self.analise is not None
+
+
+def bloco_da_expressao(codigo, arquivo):
+    """
+    A tabela (Bloco) onde uma expressão de colunas é avaliada: a das colunas
+    que ela usa (todas da mesma — ValueError se não). Colunas que não
+    existem (mais) ficam de fora: a avaliação dá a mensagem certa pra elas.
+    """
+    usadas = [nome for tipo, _, nome in _REF_DADO.findall(codigo or '') if tipo == 'col']
+    return arquivo.bloco_das_colunas([n for n in usadas if arquivo.tem_coluna(n)])
 
 
 def analises_da_expressao(codigo):
@@ -246,7 +257,7 @@ def avaliar_calculo(codigo, arquivo, estado):
     """
     analise = dominio_da_expressao(codigo, arquivo)
     if analise is None:
-        return ResultadoCalculo(_avaliar(codigo, arquivo, estado, None))
+        return ResultadoCalculo(_avaliar(codigo, arquivo, estado, None), bloco=bloco_da_expressao(codigo, arquivo))
     series = {n: c.serie for n, c in arquivo.canais_derivados.items()}
     return ResultadoCalculo(_avaliar(codigo, arquivo, estado, series[analise], series), analise)
 
@@ -332,8 +343,8 @@ def _avaliar(codigo, arquivo, estado, base, series=None):
     # tamanho e o x' do resultado, e 'series' as análises disponíveis como
     # der/derx ({nome: Serie}) — só as do mesmo tamanho.
     if base is None:
-        usadas = [nome for tipo, _, nome in _REF_DADO.findall(codigo) if tipo == 'col']
-        df = arquivo.bloco_das_colunas([n for n in usadas if arquivo.tem_coluna(n)]).df_editado
+        bloco = bloco_da_expressao(codigo, arquivo)
+        df = bloco.df_editado
         indice = df.index
         col = {nome: df[nome] for nome in df.columns}
         der, derx = {}, {}
@@ -348,7 +359,10 @@ def _avaliar(codigo, arquivo, estado, base, series=None):
     def _eixo_x():
         if base is not None:
             return base.x.astype(float)
-        return df[resolver_eixo_x(estado, arquivo)].to_numpy(dtype=float)
+        coluna_x = resolver_eixo_x(estado, arquivo)
+        if coluna_x not in df.columns:      # arquivo fundido: o X da tabela das colunas
+            coluna_x = bloco.eixo_x or coluna_x
+        return df[coluna_x].to_numpy(dtype=float)
 
     def _como_serie(valor):
         """Normaliza o argumento de Media/Maximo/Minimo/Derivada/

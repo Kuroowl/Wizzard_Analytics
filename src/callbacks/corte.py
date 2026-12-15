@@ -103,6 +103,12 @@ def registrar_callbacks_corte(app, estado):
             raise PreventUpdate
         if not aba_ativa or aba_ativa not in estado.arquivos:
             raise PreventUpdate
+        if estado.arquivos[aba_ativa].fundido:
+            # Corte num arquivo fundido (cada tabela tem o seu X): ainda em
+            # definição — ver claude/fase5-merge-plano.md.
+            return (*(no_update,) * 5, Feedback.aviso(
+                'Aparar/Excluir num arquivo fundido ainda não está disponível. '
+                'Corte os arquivos de origem antes de fundir.'))
 
         # Preserva se o painel de edição JÁ estava aberto antes de
         # começar a seleção — 'painel_ativo' viaja dentro de

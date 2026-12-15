@@ -238,3 +238,62 @@ class TestPlanoEPrevia(unittest.TestCase):
         sel['ensaio1.csv']['eixo_x'] = 'temp'
         sel['ensaio1.csv']['analises'] = [self.mm.nome]                 # análise de outro X
         self.assertIn('calculada com X', situacao(self.estado, sel, 'D', '')[1])
+
+
+class TestFundidoFunciona(unittest.TestCase):
+    """5.4: o arquivo fundido nasce com o X comum e desenha cada curva com o X da tabela dela."""
+
+    def setUp(self):
+        from src.core.arquivo import EIXO_COMUM
+        self.EIXO_COMUM = EIXO_COMUM
+        self.estado = EstadoApp()
+        self.a = ensaio('ensaio1.csv', 101)
+        self.b = ensaio('ensaio2.csv', 51, 0.5, 1.5)
+        self.mm = com_media_movel(self.a)
+        self.d = fundir('D', [EscolhaFusao(self.a, colunas=['p'], analises=[self.mm.nome]),
+                              EscolhaFusao(self.b, colunas=['p'])], rotulo_eixo='Tempo (s)')
+        self.estado.adicionar_arquivo_fundido(self.d)
+        self.p_a, self.y_mm, self.p_b = [c for c in self.d.colunas_visiveis()]
+
+    def test_nasce_com_o_x_comum(self):
+        self.assertEqual(self.d.eixo_x_manual, self.EIXO_COMUM)
+        self.assertEqual(self.d.rotulo(self.EIXO_COMUM), 'Tempo (s)')
+        self.assertTrue(self.d.canal_protegido(self.EIXO_COMUM))
+        self.d.remover_da_selecao_eixos(self.EIXO_COMUM)            # não sai do X
+        self.assertEqual(self.d.eixo_x_manual, self.EIXO_COMUM)
+        self.d.excluir_canal(self.EIXO_COMUM)
+        self.assertFalse(self.d.canais[self.EIXO_COMUM].excluido)
+        self.assertNotIn(self.EIXO_COMUM, self.d.colunas_disponiveis_calculo())
+        self.d.renomear_canal(self.EIXO_COMUM, 't')
+        self.assertEqual(self.d.rotulo(self.EIXO_COMUM), 't')
+
+    def test_serie_com_o_x_comum(self):
+        s = self.d.serie_do_canal(self.p_b, self.EIXO_COMUM)
+        self.assertEqual(len(s), 51)
+        self.assertAlmostEqual(s.x[0], 0.5)
+
+    def test_grafico_cada_curva_com_o_seu_x(self):
+        from src.core.plotting.plotter import construir_figura_serie_temporal
+        for coluna in (self.p_a, self.y_mm, self.p_b):
+            self.d.mover_para_eixo_y(coluna)
+        fig = construir_figura_serie_temporal(self.estado, 'D')
+        nomes = [t.name for t in fig.data]
+        self.assertEqual(nomes, ['p (ensaio1)', self.mm.rotulo, 'p (ensaio2)'])
+        x_a, x_mm, x_b = (np.asarray(t.x) for t in fig.data)
+        self.assertEqual((len(x_a), len(x_mm), len(x_b)), (101, 10, 51))
+        self.assertAlmostEqual(x_b[0], 0.5)                          # B no lugar dele, sem mudar nada
+        np.testing.assert_allclose(np.asarray(fig.data[1].error_y.array), self.mm.serie.sigma)
+        self.assertEqual(fig.data[1].mode, 'lines+markers')          # análise importada: linha com pontos
+        self.assertIsNone(fig.data[0].error_y.array)
+
+    def test_calculadora_na_tabela_das_colunas(self):
+        from src.core.operations.calculadora import avaliar_calculo
+        r = avaliar_calculo(f"Derivada(col['{self.p_b}'])", self.d, self.estado)
+        self.assertEqual(len(r.valores), 51)
+        self.assertIs(r.bloco, self.d.bloco_da_coluna(self.p_b))
+        nome = self.d.adicionar_canal_calculado('dp', r.valores.tolist(), 'x', bloco=r.bloco)
+        self.assertIn(nome, r.bloco.colunas)
+        with self.assertRaisesRegex(ValueError, 'linhas'):
+            self.d.adicionar_canal_calculado('errado', r.valores.tolist(), 'x', bloco=self.d.bloco_da_coluna(self.p_a))
+        with self.assertRaisesRegex(ValueError, 'pelo menos uma coluna'):
+            avaliar_calculo('2+3', self.d, self.estado)

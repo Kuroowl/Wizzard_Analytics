@@ -3,6 +3,7 @@ import math
 import numpy as np
 import plotly.graph_objects as go
 
+from src.core.arquivo import EIXO_COMUM, ORIGEM_ANALISE
 from src.core.operations.amostragem import nome_padrao
 
 # Paleta fixa (é a paleta padrão do próprio Plotly) — compartilhada com a
@@ -131,10 +132,12 @@ def resolver_eixo_x(estado, arquivo):
     concordar sobre qual é "o eixo X" deste arquivo.
     """
     if len(arquivo.blocos) > 1:
-        # Arquivo fundido (várias tabelas): o X escolhido, ou o X do 1º bloco.
-        if arquivo.eixo_x_manual and arquivo.tem_coluna(arquivo.eixo_x_manual):
+        # Arquivo fundido (várias tabelas): o X escolhido (normalmente o X
+        # comum, que não é uma coluna — cada curva usa o X da tabela dela).
+        if arquivo.eixo_x_manual and (arquivo.eixo_x_manual == EIXO_COMUM
+                                      or arquivo.tem_coluna(arquivo.eixo_x_manual)):
             return arquivo.eixo_x_manual
-        return next((b.eixo_x for b in arquivo.blocos if b.eixo_x), arquivo.colunas_de_dados()[0])
+        return EIXO_COMUM if arquivo.fundido else arquivo.colunas_de_dados()[0]
     df = arquivo.df_editado
     if arquivo.eixo_x_manual and arquivo.eixo_x_manual in df.columns:
         return arquivo.eixo_x_manual
@@ -495,15 +498,6 @@ def construir_figura_serie_temporal(estado, aba_ativa):
         fig.update_layout(template='plotly_white', margin=dict(l=50, r=20, t=20, b=40), uirevision='constant')
         return fig
 
-    # Arquivo fundido (várias tabelas, cada uma com o seu X): o desenho
-    # dele é a etapa 5.4. Até lá, um aviso no lugar das curvas.
-    if len(arquivo.blocos) > 1:
-        fig.update_layout(template='plotly_white', margin=dict(l=50, r=20, t=20, b=40), uirevision='constant')
-        fig.add_annotation(text='O gráfico de um arquivo fundido ainda não está disponível (próxima etapa).',
-                           showarrow=False, xref='paper', yref='paper', x=0.5, y=0.5)
-        return fig
-
-    df = arquivo.df_editado
     houve_amostragem = False
 
     # 1. Identifica a coluna do Eixo X (deste arquivo) — já sabemos que
@@ -517,67 +511,69 @@ def construir_figura_serie_temporal(estado, aba_ativa):
     #    marcou explicitamente na barra lateral.
     colunas_y = colunas_plotadas(estado, aba_ativa)
 
-    if colunas_y:
-        # 3. Calcula os índices de amostragem para exibição — reaproveitados
-        #    em todas as colunas pra manter X e Y sempre alinhados entre si.
-        indices_exibicao = _indices_amostra_uniforme(len(df))
+    # 3. Plota cada canal marcado, cada um com o X da tabela dele (num
+    #    arquivo comum é uma tabela só; num fundido, com o X comum, cada
+    #    curva usa o X do arquivo de onde veio — ver _dados_da_curva).
+    #    Respeita as preferências que o usuário já tenha ajustado no painel
+    #    de edição da curva (cor, espessura, estilo de linha — ver
+    #    PreferenciasCanal em src/core/arquivo.py). Um canal ainda não
+    #    editado não tem entrada em 'por_canal', então cai nos padrões de
+    #    sempre: cor da paleta fixa (mesmo esquema da sidebar) e traço fino
+    #    sólido — ou linha fina com pontos, numa análise importada.
+    for indice_cor, coluna in enumerate(colunas_y):
+        dados = _dados_da_curva(arquivo, eixo_x, coluna)
+        if dados is None:
+            continue
+        x_valores, y_valores, sigma = dados
+        # Em séries longas, uma amostra uniforme só para exibição — o df
+        # continua com todas as linhas.
+        indices_exibicao = _indices_amostra_uniforme(len(x_valores))
         if indices_exibicao is not None:
             houve_amostragem = True
-            x_valores = df[eixo_x].to_numpy()[indices_exibicao]
+            x_valores, y_valores = x_valores[indices_exibicao], y_valores[indices_exibicao]
+            sigma = sigma[indices_exibicao] if sigma is not None else None
+
+        rotulo = arquivo.rotulo(coluna)
+        prefs = arquivo.preferencias.por_canal.get(coluna)
+        canal = arquivo.canais.get(coluna)
+        analise_importada = canal is not None and canal.origem == ORIGEM_ANALISE
+
+        cor_curva = prefs.cor if prefs and prefs.cor else cor_da_coluna(indice_cor)
+        if prefs:
+            estilo_curva, marcador_curva = prefs.estilo_linha, prefs.marcador
+            espessura, tamanho_marcador = prefs.espessura, prefs.tamanho_marcador
+        elif analise_importada:          # como as análises de 'Análises do arquivo'
+            estilo_curva, marcador_curva, espessura, tamanho_marcador = 'solid', 'circle', 1.5, 5
         else:
-            x_valores = df[eixo_x]
+            estilo_curva, marcador_curva = 'solid', 'none'
+            espessura, tamanho_marcador = 1.0, TAMANHO_MARCADOR_PADRAO
+        modo = resolver_modo(estilo_curva, marcador_curva)
+        tem_marcador = marcador_curva and marcador_curva != 'none'
 
-        # 4. Plota cada canal marcado, respeitando as preferências que o
-        #    usuário já tenha ajustado no painel de edição da curva (cor,
-        #    espessura, estilo de linha — ver PreferenciasCanal em
-        #    src/core/arquivo.py). Um canal ainda não editado não tem
-        #    entrada em 'por_canal', então cai nos padrões de sempre: cor
-        #    da paleta fixa (mesmo esquema da sidebar) e traço fino sólido.
-        for indice_cor, coluna in enumerate(colunas_y):
-            rotulo = arquivo.rotulo(coluna)
-            prefs = arquivo.preferencias.por_canal.get(coluna)
-
-            y_valores = (
-                df[coluna].to_numpy()[indices_exibicao]
-                if indices_exibicao is not None
-                else df[coluna]
-            )
-
-            cor_curva = prefs.cor if prefs and prefs.cor else cor_da_coluna(indice_cor)
-            estilo_curva = prefs.estilo_linha if prefs else 'solid'
-            marcador_curva = prefs.marcador if prefs else 'none'
-            modo = resolver_modo(estilo_curva, marcador_curva)
-            tem_marcador = marcador_curva and marcador_curva != 'none'
-
-            fig.add_trace(go.Scatter(
-                x=x_valores,
-                y=y_valores,
-                mode=modo,
-                name=rotulo,
-                line=dict(
-                    color=cor_curva,
-                    width=(prefs.espessura if prefs else 1.0),
-                    dash=(estilo_curva if estilo_curva != 'none' else 'solid'),
-                ),
-                marker=dict(
-                    color=cor_curva,
-                    symbol=(marcador_curva if tem_marcador else 'circle'),
-                    # Tamanho 0 quando não há marcador escolhido — cobre
-                    # o caso raro de 'mode' cair no fallback 'markers'
-                    # (ver resolver_modo) por style e marker estarem os
-                    # dois em 'none': sem isso, um marcador 'circle'
-                    # apareceria sozinho mesmo sem o usuário ter pedido.
-                    # Com marcador escolhido, usa o tamanho salvo em
-                    # PreferenciasCanal (slider 'Marker size' do painel,
-                    # ver conteudo_curva em renderizadores.py) — cai no
-                    # padrão de fábrica só se o canal ainda não tiver
-                    # 'prefs' (nunca editado).
-                    size=(
-                        (prefs.tamanho_marcador if prefs else TAMANHO_MARCADOR_PADRAO)
-                        if tem_marcador else 0
-                    ),
-                ),
-            ))
+        fig.add_trace(go.Scatter(
+            x=x_valores,
+            y=y_valores,
+            mode=modo,
+            name=rotulo,
+            line=dict(
+                color=cor_curva,
+                width=espessura,
+                dash=(estilo_curva if estilo_curva != 'none' else 'solid'),
+            ),
+            marker=dict(
+                color=cor_curva,
+                symbol=(marcador_curva if tem_marcador else 'circle'),
+                # Tamanho 0 quando não há marcador escolhido — cobre o caso
+                # raro de 'mode' cair no fallback 'markers' (ver
+                # resolver_modo) por style e marker estarem os dois em
+                # 'none': sem isso, um marcador 'circle' apareceria sozinho
+                # mesmo sem o usuário ter pedido.
+                size=(tamanho_marcador if tem_marcador else 0),
+            ),
+            # σ de uma média móvel importada (arquivo fundido): barras ±σ.
+            error_y=(dict(type='data', array=sigma, visible=True, color=cor_curva, thickness=1, width=3)
+                     if sigma is not None else None),
+        ))
 
     _desenhar_canais_derivados(fig, arquivo, eixo_x, len(colunas_y))
     _desenhar_derivados_visiveis(fig, arquivo, eixo_x, colunas_y)
@@ -608,6 +604,24 @@ def construir_figura_serie_temporal(estado, aba_ativa):
         arquivo.adicionar_aviso(mensagem)
 
     return fig
+
+
+def _dados_da_curva(arquivo, eixo_x, coluna):
+    """
+    (x, y, σ ou None) de uma curva do Y, como arrays — os pontos da tabela
+    da coluna contra o X dela. Com o X comum (arquivo fundido), o X é o da
+    tabela de onde a coluna veio; com uma coluna de X, ela precisa estar na
+    mesma tabela (senão a curva não é desenhada: None).
+    """
+    bloco = arquivo.bloco_da_coluna(coluna)
+    coluna_x = bloco.eixo_x if eixo_x == EIXO_COMUM else eixo_x
+    if not coluna_x or not bloco.tem_coluna(coluna_x):
+        return None
+    df = bloco.df_editado
+    canal = arquivo.canais.get(coluna)
+    coluna_sigma = canal.coluna_sigma if canal is not None else None
+    sigma = df[coluna_sigma].to_numpy() if coluna_sigma and bloco.tem_coluna(coluna_sigma) else None
+    return df[coluna_x].to_numpy(), df[coluna].to_numpy(), sigma
 
 
 # Preview da Nova Amostragem: cor única (tinta escura), fora da paleta das

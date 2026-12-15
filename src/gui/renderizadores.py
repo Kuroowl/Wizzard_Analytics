@@ -1,6 +1,6 @@
 from dash import dcc, html
 
-from src.core.arquivo import ORIGEM_ANALISE
+from src.core.arquivo import ORIGEM_ANALISE, ORIGEM_INDICE
 from src.gui.analises import linhas_analises_no_y
 from src.gui.components import icone_colorido
 from src.core.plotting.plotter import (
@@ -99,7 +99,9 @@ def _linha_canal_lateral(arquivo, aba_ativa, coluna, id_type_rotulo, titulo_rotu
     # Índice implícito (arquivo com 1 coluna numérica, ver Arquivo.
     # criar_de_leitura): marcador '#' e SEM lixeira — pode renomear, não
     # pode excluir (é a referência do eixo X).
-    indice = arquivo.canal_protegido(coluna)
+    indice = arquivo.canal_protegido(coluna) and arquivo.canais[coluna].origem == ORIGEM_INDICE
+    # X comum de um arquivo fundido: também sem lixeira (fica no X).
+    eixo_comum = arquivo.canal_protegido(coluna) and not indice
     classe_canal = ('coluna-item'
                      + (' editando' if em_edicao else '')
                      + (' calculado' if calculado else '')
@@ -137,6 +139,10 @@ def _linha_canal_lateral(arquivo, aba_ativa, coluna, id_type_rotulo, titulo_rotu
         elif calculado:
             conteudo_botao = [html.Span('ƒ', className='canal-calculado-marcador'), rotulo]
             titulo = f"Calculado: {arquivo.canais[coluna].formula or ''}"
+        elif eixo_comum:
+            conteudo_botao = rotulo
+            titulo = ('X comum do arquivo fundido: cada curva usa o X do arquivo de onde veio, '
+                      'sem mudar nenhum valor. Pode ser renomeado.')
         elif indice:
             conteudo_botao = [html.Span('#', className='canal-indice-marcador'), rotulo]
             titulo = ('Índice das amostras (0, 1, 2…), criado porque o arquivo tem só '
@@ -166,7 +172,7 @@ def _linha_canal_lateral(arquivo, aba_ativa, coluna, id_type_rotulo, titulo_rotu
                 title=f"Renomear canal '{rotulo}'",
                 n_clicks=0,
             ),
-            *([] if indice else [html.Button(
+            *([] if indice or eixo_comum else [html.Button(
                 '🗑',
                 id={'type': 'botao-excluir-canal', 'arquivo': aba_ativa, 'coluna': coluna},
                 className="canal-lixeira-btn",

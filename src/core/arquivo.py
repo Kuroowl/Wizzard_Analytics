@@ -46,6 +46,13 @@ ORIGEM_EIXO = "eixo"
 ORIGEM_ANALISE = "analise"
 ORIGEM_SIGMA = "sigma"
 
+# O X comum de um arquivo fundido: um canal sem coluna própria — cada curva
+# usa, no lugar dele, o X da tabela (bloco) dela (Bloco.eixo_x). Nasce na
+# caixa X: e fica lá; pode ser renomeado, não excluído. O nome interno não
+# colide com nenhuma coluna (fundir() o reserva).
+EIXO_COMUM = '__x_comum__'
+ORIGEM_EIXO_COMUM = "eixo_comum"
+
 
 class ArquivoComVariosBlocos(RuntimeError):
     """
@@ -400,6 +407,9 @@ class Arquivo:
         """
         nomes = list(nomes)
         if not nomes:
+            if len(self.blocos) > 1:
+                raise ValueError('num arquivo fundido, a conta precisa usar pelo menos uma coluna '
+                                 '(é ela que diz em que tabela o resultado entra).')
             return self._bloco_unico()
         blocos = {id(self.bloco_da_coluna(n)): self.bloco_da_coluna(n) for n in nomes}
         if len(blocos) > 1:
@@ -536,7 +546,7 @@ class Arquivo:
             atribuidas_a_eixo.add(self.eixo_x_manual)
         return [
             nome for nome, canal in self.canais.items()
-            if canal.status == StatusCanal.VISIVEL or nome in atribuidas_a_eixo
+            if (canal.status == StatusCanal.VISIVEL or nome in atribuidas_a_eixo) and self.tem_coluna(nome)
         ]
 
     @property
@@ -554,7 +564,7 @@ class Arquivo:
         eixo X quando o arquivo tem uma única coluna numérica.
         """
         canal = self.canais.get(nome_interno)
-        return bool(canal) and canal.origem == ORIGEM_INDICE
+        return bool(canal) and canal.origem in (ORIGEM_INDICE, ORIGEM_EIXO_COMUM)
 
     def excluir_canal(self, nome_interno: str) -> None:
         """
@@ -658,6 +668,8 @@ class Arquivo:
         ao clicar num chip dentro da caixa X:/Y: (ver 'remover-eixo-
         selecionado' em callbacks.py).
         """
+        if nome_interno == EIXO_COMUM:
+            return          # o X comum de um arquivo fundido fica no X
         mudou = False
         if self.eixo_x_manual == nome_interno:
             self.eixo_x_manual = None
@@ -697,6 +709,8 @@ class Arquivo:
         gráfico já desenhado — quem chama decide se ela vai pra algum eixo.
         """
         bloco = bloco or self._bloco_unico()
+        if len(valores) != len(bloco):
+            raise ValueError(f"o resultado tem {len(valores)} linhas e a tabela '{bloco.nome}' tem {len(bloco)}.")
         nome = self.nome_interno_livre(rotulo)
         bloco.df_editado[nome] = valores
         self.registrar_canal(nome, rotulo=rotulo, origem="calculado", formula=formula)
@@ -708,7 +722,10 @@ class Arquivo:
         o Canal como "calculado" (com a fórmula). O rótulo não muda. Invalida
         o cache da figura: a coluna pode estar desenhada no gráfico.
         """
-        self.tabela_da_coluna(nome_interno)[nome_interno] = valores
+        tabela = self.tabela_da_coluna(nome_interno)
+        if len(valores) != len(tabela):
+            raise ValueError(f"o resultado tem {len(valores)} linhas e '{self.rotulo(nome_interno)}' tem {len(tabela)}.")
+        tabela[nome_interno] = valores
         canal = self.canais.get(nome_interno) or self.registrar_canal(nome_interno)
         canal.origem = "calculado"
         canal.formula = formula
@@ -745,8 +762,11 @@ class Arquivo:
         """
         Os dados ATUAIS de um canal contra um eixo X, como Serie. Os dois
         precisam estar na mesma tabela (bloco) — linha i de um com linha i
-        do outro.
+        do outro. Com o X comum (arquivo fundido), o X é o da tabela do canal.
         """
+        if eixo_x == EIXO_COMUM:
+            bloco = self.bloco_da_coluna(canal_y)
+            return Serie.de_colunas(bloco.df_editado, bloco.eixo_x, canal_y)
         return Serie.de_colunas(self.bloco_das_colunas([canal_y, eixo_x]).df_editado, eixo_x, canal_y)
 
     def serie_de_origem(self, canal_y: str, eixo_x: str, id_no: str | None = None) -> Serie:

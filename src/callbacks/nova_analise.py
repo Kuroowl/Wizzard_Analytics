@@ -418,6 +418,11 @@ def registrar_callbacks_nova_analise(app, estado):
             # --- Sobrescreve uma coluna JÁ EXISTENTE ---
             if not coluna_destino or not arquivo.tem_coluna(coluna_destino):
                 return _sem_mudanca_de_conteudo(Feedback.aviso('Escolha qual coluna sobrescrever antes de criar.'))
+            if resultado.bloco is not arquivo.bloco_da_coluna(coluna_destino):
+                # Arquivo fundido: a conta é de uma tabela, a coluna de outra.
+                return _sem_mudanca_de_conteudo(Feedback.erro(
+                    f"Não deu pra criar: '{arquivo.rotulo(coluna_destino)}' é de outro arquivo de origem "
+                    'que as colunas da expressão (as tabelas não se alinham linha a linha).'))
 
             # Sobrescrever os DADOS de uma coluna que já existe pode mudar
             # uma curva já desenhada — por isso redesenha se havia gráfico
@@ -436,7 +441,8 @@ def registrar_callbacks_nova_analise(app, estado):
 
             # Nome interno único, gravação no df e registro do canal são
             # regra de dados: moram no Arquivo (src/core/arquivo.py).
-            nome_interno_final = arquivo.adicionar_canal_calculado(nome_novo_canal, valores, codigo)
+            nome_interno_final = arquivo.adicionar_canal_calculado(nome_novo_canal, valores, codigo,
+                                                                   bloco=resultado.bloco)
 
             # ATRIBUI a coluna nova ao eixo Y e já REDESENHA (pedido
             # explícito: "ao gerar a nova coluna, atualizar o gráfico
