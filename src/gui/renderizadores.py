@@ -1,5 +1,6 @@
 from dash import dcc, html
 
+from src.core.arquivo import ORIGEM_ANALISE
 from src.gui.analises import linhas_analises_no_y
 from src.gui.components import icone_colorido
 from src.core.plotting.plotter import (
@@ -128,7 +129,12 @@ def _linha_canal_lateral(arquivo, aba_ativa, coluna, id_type_rotulo, titulo_rotu
         # '.coluna-item.calculado' em file_menu.css), é a segunda
         # metade do sinal visual "isto foi gerado, não é um dado
         # bruto do arquivo original".
-        if calculado:
+        canal = arquivo.canais.get(coluna)
+        if canal is not None and canal.origem == ORIGEM_ANALISE:
+            # Arquivo fundido: análise importada (par x', y' de outro arquivo).
+            conteudo_botao = [html.Span('◆', className='canal-analise-marcador'), rotulo]
+            titulo = f"Análise importada{' (' + canal.formula + ')' if canal.formula else ''}. {titulo_rotulo}"
+        elif calculado:
             conteudo_botao = [html.Span('ƒ', className='canal-calculado-marcador'), rotulo]
             titulo = f"Calculado: {arquivo.canais[coluna].formula or ''}"
         elif indice:
@@ -203,17 +209,32 @@ def renderizar_colunas_da_aba_ativa(estado, aba_ativa, canal_em_edicao=None):
 
     arquivo = estado.arquivos[aba_ativa]
 
-    lista_canais = [
-        _linha_canal_lateral(
+    def linha(coluna):
+        return _linha_canal_lateral(
             arquivo, aba_ativa, coluna, 'linha-canal',
             "Clique para usar como eixo X (ou Y, se já houver X)",
             canal_em_edicao,
         )
-        for coluna in arquivo.colunas_visiveis()
-    ]
 
-    if not lista_canais:
+    visiveis = arquivo.colunas_visiveis()
+    if not visiveis:
         return []
+
+    # Arquivo fundido: as colunas aparecem agrupadas pelo arquivo de onde
+    # vieram (um subtítulo por origem; as análises importadas de um arquivo
+    # ficam junto com as colunas dele).
+    if len(arquivo.blocos) > 1:
+        grupos = {}
+        for coluna in visiveis:
+            bloco = arquivo.bloco_da_coluna(coluna)
+            grupos.setdefault(bloco.origem or bloco.nome, []).append(coluna)
+        lista_canais = []
+        for origem, colunas in grupos.items():
+            lista_canais.append(html.Div(origem, className='canais-grupo-origem', title=f'Veio de {origem}'))
+            lista_canais.extend(linha(c) for c in colunas)
+        return [html.Div(className='canais-cartao', children=lista_canais)]
+
+    lista_canais = [linha(coluna) for coluna in visiveis]
 
     # Card separado do fundo da sidebar (que continua com o watermark de
     # 'file.svg' por baixo) — em vez dos itens ficarem soltos e

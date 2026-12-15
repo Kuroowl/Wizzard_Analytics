@@ -2,6 +2,7 @@ from dash import dcc, html
 
 from src.gui.amostragem import renderizar_amostragem_barra
 from src.gui.components import icone_colorido
+from src.gui.fusao import renderizar_area_fundir, renderizar_painel_fundir
 from src.gui.renderizadores import (
     renderizar_area_grafico, renderizar_painel_direito_padrao,
 )
@@ -89,6 +90,12 @@ def montar_layout(estado):
         # árvore: {'canal_y', 'pai', 'selecionado', 'recalculando'} — ver
         # src/gui/amostragem.py. Sobrevive aos redesenhos do painel.
         dcc.Store(id='amostragem-contexto-store', data=None),
+
+        # Merge (Fundir arquivos): modo ligado/desligado e o que está
+        # destacado ({arquivo: {'eixo_x', 'colunas', 'analises'}}) — a
+        # seleção sobrevive a sair e voltar ao modo. Ver src/callbacks/fusao.py.
+        dcc.Store(id='modo-fundir-store', data=False),
+        dcc.Store(id='fundir-selecao-store', data={}),
 
         # 'corte-selecao-store': None enquanto nenhuma seleção de corte
         # está em andamento; durante 'Aparar dados' (e, no futuro,
@@ -185,11 +192,12 @@ def montar_layout(estado):
                     children=html.Div([icone_colorido('SampleData_icon.png'), html.Span('Nova Amostragem', className='toolbar-tooltip')]),
                     className='toolbar-upload', disabled=sem_grafico, n_clicks=0,
                 ),
-                dcc.Upload(
+                # Liga/desliga o modo Merge (era um dcc.Upload que só abria o
+                # seletor de arquivos do sistema). Ver src/callbacks/fusao.py.
+                html.Button(
                     id='fundir-arquivos',
                     children=html.Div([icone_colorido('MergeData_icon.png'), html.Span('Fundir arquivos', className='toolbar-tooltip')]),
-                    className='toolbar-upload', disabled=menos_de_2_arquivos,
-                    multiple=False,
+                    className='toolbar-upload', disabled=menos_de_2_arquivos, n_clicks=0,
                 ),
                 dcc.Upload(
                     id='exportar-grafico',
@@ -308,6 +316,13 @@ def montar_layout(estado):
                     id='area-modo-nova-amostragem', className='area-modo-nova-amostragem',
                     style={'display': 'none'}, children=renderizar_amostragem_barra(),
                 ),
+                # Tela do Merge: cobre a área central inteira (colunas dos
+                # arquivos + prévia). Esqueleto fixo; o conteúdo das colunas
+                # e da prévia é redesenhado pelos callbacks de fusao.py.
+                html.Div(
+                    id='area-modo-fundir', className='area-modo-fundir',
+                    style={'display': 'none'}, children=renderizar_area_fundir(),
+                ),
                 html.Div(id='area-grafico-normal', children=[
                     dcc.Loading(
                         id="loading-grafico",
@@ -375,6 +390,9 @@ def montar_layout(estado):
                 # Camada da Nova Amostragem: árvore de dados em cima,
                 # configuração da operação embaixo (src/gui/amostragem.py).
                 html.Div(id='area-modo-nova-amostragem-edicao', className='area-modo-nova-amostragem-edicao', style={'display': 'none'}),
+                # Camada do Merge: nome do arquivo novo, X comum e resumo.
+                html.Div(id='area-modo-fundir-edicao', className='area-modo-fundir-edicao',
+                         style={'display': 'none'}, children=renderizar_painel_fundir()),
             ]),
         ]),
 

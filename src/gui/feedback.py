@@ -59,6 +59,10 @@ ORIGENS_FEEDBACK = (
     'amostragem-ok',
     'amostragem-arvore',
     'analises',
+    'fundir-modo',
+    'fundir-desligar',
+    'fundir-selecao',
+    'fundir-executar',
 )
 
 TIPO_STORE_FEEDBACK = 'feedback'

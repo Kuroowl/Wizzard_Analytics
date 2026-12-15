@@ -130,6 +130,11 @@ def resolver_eixo_x(estado, arquivo):
     de dados (aparar/excluir, callbacks.py) — os três precisam
     concordar sobre qual é "o eixo X" deste arquivo.
     """
+    if len(arquivo.blocos) > 1:
+        # Arquivo fundido (várias tabelas): o X escolhido, ou o X do 1º bloco.
+        if arquivo.eixo_x_manual and arquivo.tem_coluna(arquivo.eixo_x_manual):
+            return arquivo.eixo_x_manual
+        return next((b.eixo_x for b in arquivo.blocos if b.eixo_x), arquivo.colunas_de_dados()[0])
     df = arquivo.df_editado
     if arquivo.eixo_x_manual and arquivo.eixo_x_manual in df.columns:
         return arquivo.eixo_x_manual
@@ -488,6 +493,14 @@ def construir_figura_serie_temporal(estado, aba_ativa):
     # o que desenhar.
     if arquivo.eixo_x_manual is None:
         fig.update_layout(template='plotly_white', margin=dict(l=50, r=20, t=20, b=40), uirevision='constant')
+        return fig
+
+    # Arquivo fundido (várias tabelas, cada uma com o seu X): o desenho
+    # dele é a etapa 5.4. Até lá, um aviso no lugar das curvas.
+    if len(arquivo.blocos) > 1:
+        fig.update_layout(template='plotly_white', margin=dict(l=50, r=20, t=20, b=40), uirevision='constant')
+        fig.add_annotation(text='O gráfico de um arquivo fundido ainda não está disponível (próxima etapa).',
+                           showarrow=False, xref='paper', yref='paper', x=0.5, y=0.5)
         return fig
 
     df = arquivo.df_editado

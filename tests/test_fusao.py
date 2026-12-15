@@ -187,3 +187,54 @@ class TestEstado(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestPlanoEPrevia(unittest.TestCase):
+    """O plano (sem copiar dados) e as regras da tela do merge (src/gui/fusao.py)."""
+
+    def setUp(self):
+        self.estado = EstadoApp()
+        for nome, n in (('ensaio1.csv', 41), ('ensaio2.csv', 21)):
+            t = np.linspace(0, 4, n)
+            self.estado.adicionar_arquivo(nome, pd.DataFrame({'t': t, 'p': np.sin(t), 'temp': 20 + t}))
+        self.a = self.estado.arquivos['ensaio1.csv']
+        self.b = self.estado.arquivos['ensaio2.csv']
+        self.a.mover_para_eixo_x('t')
+        self.a.mover_para_eixo_y('p')
+        self.mm = com_media_movel(self.a)
+
+    def test_plano_agrupa_por_arquivo_e_nao_le_dados(self):
+        from src.core.fusao import planejar_fusao
+        plano = planejar_fusao([EscolhaFusao(self.a, colunas=['p'], analises=[self.mm.nome]),
+                                EscolhaFusao(self.b, colunas=['p'], eixo_x='t')])
+        grupos = [(arq, [i.rotulo for i in itens]) for arq, itens in plano.grupos()]
+        self.assertEqual(grupos, [('ensaio1.csv', ['p (ensaio1)', self.mm.rotulo]), ('ensaio2.csv', ['p (ensaio2)'])])
+        self.assertEqual([i.ref for i in plano.grupos()[0][1]], [('coluna', 'p'), ('analise', self.mm.nome)])
+        self.assertTrue(all(callable(i.ler) for i in plano.itens))
+
+    def test_selecao_normalizada(self):
+        from src.gui.fusao import selecao_normalizada
+        sel = selecao_normalizada(self.estado, {})
+        self.assertEqual(sel['ensaio1.csv'], {'eixo_x': 't', 'colunas': [], 'analises': []})
+        self.assertEqual(sel['ensaio2.csv']['eixo_x'], 't')          # sem gráfico: 1ª coluna numérica
+        sel = selecao_normalizada(self.estado, {'ensaio1.csv': {'eixo_x': 't', 'colunas': ['p', 'sumiu'],
+                                                                'analises': ['analise_99']},
+                                                'fechado.csv': {'eixo_x': 'x', 'colunas': ['y'], 'analises': []}})
+        self.assertEqual(sel['ensaio1.csv']['colunas'], ['p'])
+        self.assertEqual(sel['ensaio1.csv']['analises'], [])
+        self.assertNotIn('fechado.csv', sel)
+
+    def test_situacao_diz_o_que_falta(self):
+        from src.gui.fusao import selecao_normalizada, situacao
+        sel = selecao_normalizada(self.estado, {})
+        self.assertEqual(situacao(self.estado, sel, 'D', '')[1], 'Destaque dados de pelo menos 2 arquivos.')
+        sel['ensaio1.csv']['colunas'] = ['p']
+        sel['ensaio2.csv']['colunas'] = ['temp']
+        plano, problema, eixo = situacao(self.estado, sel, 'D', '')
+        self.assertIsNone(problema)
+        self.assertEqual(eixo, 't')
+        self.assertIn('Já existe', situacao(self.estado, sel, 'ensaio1.csv', '')[1])
+        self.assertEqual(situacao(self.estado, sel, ' ', 'Tempo')[1:], ('Dê um nome ao arquivo novo.', 'Tempo'))
+        sel['ensaio1.csv']['eixo_x'] = 'temp'
+        sel['ensaio1.csv']['analises'] = [self.mm.nome]                 # análise de outro X
+        self.assertIn('calculada com X', situacao(self.estado, sel, 'D', '')[1])

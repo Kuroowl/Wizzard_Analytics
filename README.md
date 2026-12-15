@@ -13,7 +13,8 @@ O **Wizard Analytics** é uma ferramenta em Python (Dash + Plotly) para extraç�
 * **Painel de edição:** cor, espessura, estilo e marcador de cada curva; títulos, fontes e limites dos eixos; ticks; grade e cor de fundo.
 * **Mensagens do mago 🧙‍♂️:** o rodapé mostra o resultado de cada ação e a próxima instrução.
 * **Nova Amostragem (em construção):** com um gráfico aberto, liga uma barra de operações em cima do gráfico (Downsampling, Média móvel, Polynomial Fit) e, no painel direito, a árvore de dados/análises dos canais do Y e a configuração da operação. **Preview** desenha o resultado por cima do gráfico sem registrar nada (marcadores no downsampling, linha + faixa ±σ na média móvel, linha tracejada no fit) e mostra o resumo (pontos, janelas, equação e R²). A **origem dos dados** é escolhida clicando na árvore: um canal ou uma análise já registrada (ex.: média móvel → polynomial fit). **Apply** grava o resultado na árvore, desmarca a operação e deixa a análise nova **selecionada** (a próxima operação parte dela) — a mesma análise (mesma origem, operação e parâmetros) não entra duas vezes. Em cada análise, ao passar o mouse: 👁 mostra/esconde no gráfico, ✏️ renomeia, 🗑 exclui (com as que saíram dela e os canais delas no arquivo — pede um 2º clique quando algum está no arquivo). A seção **Análise selecionada** (clicar numa análise na árvore seleciona) tem os detalhes recolhíveis, 👁 Mostrar no gráfico e **Add to file**, que transforma a análise num canal (x', y') em **Análises do arquivo:**, no menu da esquerda: clicar nela põe no eixo Y (só com o mesmo X de onde veio, com barras de erro ±σ na média móvel), ela acompanha o Recalcular da análise de origem e pode ser estilizada no painel "Iniciar edição" (◆ na caixa 'Dado'). A árvore mostra os canais do Y e também os que já têm análises (histórico), mesmo fora do Y. Sair do modo tira o preview e as análises com o olho aceso do gráfico. Se os dados de origem mudarem (corte ou calculadora), os nós ganham ⚠ com **Recalcular** (refaz a cadeia com os mesmos parâmetros; para no passo que não dá, ou pede para conferir o Δx se o X foi reescrito) ou **Manter**. Não fica ligada junto com a Nova Análise.
-* **Em desenvolvimento:** fundir arquivos, salvar gráfico e exportar dados.
+* **Fundir arquivos (Merge, em construção):** com 2 ou mais arquivos abertos, o botão Merge transforma a área central numa coluna por arquivo (com o X dele no topo, os dados e as análises do arquivo) e uma coluna de **prévia** do arquivo novo. Clicar num item o destaca e ele aparece na prévia, já com o nome final (nomes repetidos ganham o arquivo de origem: "sinal (ensaio1)"); clicar de novo, ou na prévia, tira. Análises calculadas com outro X ficam apagadas. No painel direito, o nome do arquivo novo, o nome do X comum e o resumo; o botão **Merge**, no pé da prévia, cria o arquivo numa aba nova, com a lista lateral agrupada por arquivo de origem. Cada arquivo leva os seus dados e o seu X sem mudar nenhum valor, e o arquivo novo é uma cópia. Não fica ligado junto com a Nova Análise ou a Nova Amostragem. O gráfico do arquivo fundido vem na próxima etapa.
+* **Em desenvolvimento:** salvar gráfico e exportar dados.
 
 ## ▶️ Como executar
 
@@ -59,6 +60,7 @@ Wizzard_Analytics/
     │   ├── renderizadores.py      # Funções puras que constroem o HTML (abas, canais, painel, calculadora...)
     │   ├── amostragem.py          # Barra e painel (árvore + configuração) da Nova Amostragem
     │   ├── analises.py            # 'Análises do arquivo:' (análises que viraram canal pelo Add to file)
+    │   ├── fusao.py               # Tela do Merge: colunas dos arquivos, prévia e painel de configurações
     │   ├── rodape.py              # Dono do rodapé: info do arquivo, avisos e a mensagem do mago
     │   ├── feedback.py            # Contrato Feedback: o que o mago deve dizer (sucesso/aviso/erro/instrução)
     │   ├── estado.py              # EstadoApp: arquivos abertos na sessão
@@ -87,6 +89,7 @@ Wizzard_Analytics/
     │   ├── nova_analise.py        # Modo Nova Análise e calculadora de canais
     │   ├── nova_amostragem.py     # Nova Amostragem: modo, origem, Preview, Apply, Add to file, árvore
     │   ├── analises.py            # 'Análises do arquivo:' (pôr/tirar do Y, renomear, excluir)
+    │   ├── fusao.py               # Merge: liga/desliga, destacar itens, trocar o X, criar o arquivo
     │   └── edicao.py              # Painel de edição (curva, eixos, ticks, outros)
     │
     ├── core/                      # 3. LÓGICA: dados e cálculos, sem nada de Dash
@@ -183,4 +186,5 @@ Botões que nascem dentro de listas reconstruídas por callbacks (canais, abas, 
 5. ⏳ Fundir arquivos (branch `merge`): juntar colunas e análises finalizadas de vários arquivos num arquivo novo, onde tudo funciona como num arquivo comum. Cada arquivo de origem vira um **bloco** (a sua tabela, com o seu X); os dados só se misturam em operações explícitas (juntar pontos, média entre arquivos).
    * ✅ 5.1 Core: o arquivo passa a ser uma lista de blocos. Arquivo lido do disco = 1 bloco, sem mudança visível. Cada coluna sabe em que bloco está; calculadora, corte e séries trabalham na tabela da coluna; colunas de tabelas diferentes não se combinam linha a linha.
    * ✅ 5.2 Core: `fundir()` monta o arquivo novo a partir do que foi escolhido em cada arquivo (colunas + o X dele, análises finalizadas com σ). Um bloco para a tabela de cada arquivo e um para cada análise; o X de cada bloco é o X comum do arquivo fundido. Rótulos repetidos ganham o nome do arquivo ("p (ensaio1)"); estilos das curvas vêm junto; é uma cópia (A e D não se afetam). Ainda sem tela.
+   * ✅ 5.3 Tela do Merge: o botão vira um modo (área central com uma coluna por arquivo e a prévia, botão Merge no pé da prévia; painel direito com nome, X comum e resumo); o arquivo novo abre numa aba, com a lista lateral agrupada por origem. Corrigido: ligar a Nova Análise sem gráfico na tela gerava um erro do Dash (visível só no modo de depuração).
 6. ⏳ Revisar arquitetura: `allow_duplicate`, `EstadoApp`, renderização excessiva, cache do gráfico.

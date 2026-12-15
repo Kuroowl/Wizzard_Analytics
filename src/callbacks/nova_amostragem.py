@@ -15,8 +15,8 @@ clicando nela na árvore. Excluir na árvore tira do arquivo os canais da
 cadeia; se houver algum, a 🗑 pede um segundo clique.
 
 Regras de convivência (decisões da Fase 4):
-  - Nova Amostragem e Nova Análise nunca ficam ligadas juntas: ligar uma
-    desliga a outra;
+  - Nova Amostragem, Nova Análise e Merge nunca ficam ligados juntos:
+    ligar um desliga os outros;
   - Aparar/Excluir, fechar o gráfico e trocar/fechar aba desligam a Nova
     Amostragem (ela parte do X e dos Y desenhados na aba ativa).
   - O Preview some ao trocar de operação, ao desligar o modo e ao dar Apply
@@ -43,7 +43,7 @@ from src.gui.amostragem import (
 )
 from src.gui.analises import renderizar_analises_da_aba_ativa
 from src.gui.feedback import Feedback, saida_feedback
-from src.gui.renderizadores import renderizar_selecao_eixos
+from src.gui.renderizadores import renderizar_grafico_com_fechar, renderizar_selecao_eixos
 
 ESCONDIDO = {'display': 'none'}
 VISIVEL = {'display': 'flex'}
@@ -207,29 +207,51 @@ def registrar_callbacks_nova_amostragem(app, estado):
     )
     DESLIGADO = (False, CLASSE_BOTAO_TOOLBAR, ESCONDIDO, ESCONDIDO, None, _classes_barra(None))
 
-    # Nova Análise / Aparar / Excluir: o gráfico continua na tela, então o
-    # preview sai redesenhando a figura no lugar ('figure', não o container
-    # inteiro — o corte liga o clique no gráfico que já está na tela).
+    # Aparar / Excluir: só existem com gráfico na tela, que continua lá —
+    # o preview sai redesenhando a figura no lugar ('figure', não o
+    # container inteiro: o corte liga o clique no gráfico que já está na
+    # tela). O corte já diz o que está acontecendo (sem mensagem aqui).
     @app.callback(
         *SAIDAS_DESLIGAR,
-        saida_feedback('amostragem-desligar'),
         FIGURA_GRAFICO,
-        Input('nova-analise', 'n_clicks'),
         Input('aparar-dados', 'n_clicks'),
         Input('excluir-dados', 'n_clicks'),
         State('modo-nova-amostragem-store', 'data'),
         State('aba-ativa-store', 'data'),
         prevent_initial_call=True,
     )
-    def desligar_nova_amostragem(_analise, _aparar, _excluir, ativo, aba_ativa):
+    def desligar_nova_amostragem_ao_cortar(_aparar, _excluir, ativo, aba_ativa):
         if not ativo or processar_cliques_padrao(ctx.inputs_list) is None:
             raise PreventUpdate
-        # Corte já diz o que está acontecendo; a Nova Análise não fala nada
-        # ao ligar, então a mensagem vem daqui (senão ficaria a última
-        # instrução da Amostragem).
-        feedback = Feedback.info('Nova Análise ligada. A Nova Amostragem foi desligada.') \
-            if ctx.triggered_id == 'nova-analise' else no_update
-        return (*DESLIGADO, feedback, sair_do_modo(aba_ativa))
+        return (*DESLIGADO, sair_do_modo(aba_ativa))
+
+    # Nova Análise / Merge: esses botões funcionam SEM gráfico na tela, e um
+    # callback com 'grafico-plotly-real' como saída não pode disparar sem
+    # ele (o Dash acusa "nonexistent object" — acontecia ao ligar a Nova
+    # Análise sem gráfico). Aqui o gráfico, quando precisa sair o preview,
+    # é redesenhado pelo container, que sempre existe.
+    @app.callback(
+        *SAIDAS_DESLIGAR,
+        saida_feedback('amostragem-desligar'),
+        Output('container-grafico', 'children', allow_duplicate=True),
+        Input('nova-analise', 'n_clicks'),
+        Input('fundir-arquivos', 'n_clicks'),
+        State('modo-nova-amostragem-store', 'data'),
+        State('aba-ativa-store', 'data'),
+        prevent_initial_call=True,
+    )
+    def desligar_nova_amostragem(_analise, _fundir, ativo, aba_ativa):
+        if not ativo or processar_cliques_padrao(ctx.inputs_list) is None:
+            raise PreventUpdate
+        # A Nova Análise não fala nada ao ligar, então a mensagem vem daqui
+        # (senão ficaria a última instrução da Amostragem). O Merge tem a
+        # instrução dele (fusao.py).
+        feedback = no_update
+        if ctx.triggered_id == 'nova-analise':
+            feedback = Feedback.info('Nova Análise ligada. A Nova Amostragem foi desligada.')
+        figura = sair_do_modo(aba_ativa)
+        grafico = no_update if figura is no_update else renderizar_grafico_com_fechar(figura)
+        return (*DESLIGADO, feedback, grafico)
 
     # Troca/abertura/fechamento de aba: o gráfico da tela já é de outra aba
     # (quem desenha é o callback das abas) — o preview sai só do cache.

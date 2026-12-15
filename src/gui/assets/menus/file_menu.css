@@ -538,3 +538,23 @@
   margin-left: -6px;
   margin-right: -6px;
 }
+
+/* Arquivo fundido (Merge): subtítulo de cada arquivo de origem dentro do
+   cartão de 'Dados do arquivo:' (ver renderizar_colunas_da_aba_ativa). */
+.canais-grupo-origem {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cor-texto-mudo);
+  padding: 8px 8px 2px 8px;
+  border-top: 1px solid var(--cor-borda);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canais-grupo-origem:first-child {
+  border-top: none;
+  padding-top: 4px;
+}

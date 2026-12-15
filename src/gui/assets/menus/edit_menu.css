@@ -2170,3 +2170,81 @@
 .amostragem-no.confirmando {
   background-color: rgba(214, 39, 40, 0.06);
 }
+
+/* ==========================================================================
+   Modo Merge — painel direito (src/gui/fusao.py, renderizar_painel_fundir):
+   nome do arquivo novo, X comum e resumo. Mesma camada das outras
+   ferramentas (cobre o painel inteiro), com o SVG apagado de fundo.
+   ========================================================================== */
+.area-modo-fundir-edicao {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  overflow-y: auto;
+  background-color: var(--cor-fundo-grafico);
+  background-image:
+    linear-gradient(rgba(253, 246, 227, 0.88), rgba(253, 246, 227, 0.88)),
+    url("../icones/graph.svg");
+  background-repeat: no-repeat, no-repeat;
+  background-position: center center, center center;
+  background-size: cover, 40% auto;
+}
+
+.fundir-painel-titulo {
+  font-family: var(--fonte-ui);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--cor-texto-escuro);
+}
+
+.fundir-campo-rotulo {
+  display: block;
+  font-size: 11px;
+  color: var(--cor-texto-mudo);
+  margin: 6px 0 3px 0;
+}
+
+.fundir-campo {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 4px;
+  font-family: var(--fonte-dado);
+  font-size: 12px;
+  background: #fff;
+}
+
+.fundir-campo:focus { outline: none; border-color: var(--cor-accent); }
+
+.fundir-resumo-linha {
+  font-size: 12px;
+  color: var(--cor-texto-escuro);
+  margin-bottom: 4px;
+  line-height: 1.4;
+}
+
+.fundir-resumo-aviso {
+  font-size: 12px;
+  color: #9A6B00;
+  margin-bottom: 4px;
+}
+
+.fundir-resumo-problema {
+  font-size: 12px;
+  color: #B5452F;
+  margin-top: 4px;
+}
+
+.fundir-resumo-pronto {
+  font-size: 12px;
+  color: var(--cor-accent);
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.fundir-ajuda .fundir-resumo-linha { color: var(--cor-texto-mudo); }

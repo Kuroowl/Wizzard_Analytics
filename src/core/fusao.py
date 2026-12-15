@@ -117,24 +117,45 @@ class _Item:
     formula: str | None = None
     prefs: object = None  # PreferenciasCanal de origem (copiada)
     papel: str = 'y'      # 'x' | 'y' | 'sigma'
-    dados: object = None  # Series/array com os valores
+    ler: object = None    # função sem argumentos que devolve os valores (cópia)
     sigma_de: int | None = None   # (σ) índice do item y a que pertence
+    arquivo: str = ''     # nome do arquivo de origem
+    ref: tuple = ()       # ('coluna' | 'analise', nome interno na origem) — só nos y
 
 
-def fundir(nome: str, escolhas: list, rotulo_eixo: str | None = None) -> Arquivo:
+@dataclass
+class PlanoFusao:
     """
-    Arquivo novo 'nome' com o que foi escolhido em cada arquivo. Precisa de
-    itens de pelo menos 2 arquivos. 'rotulo_eixo' é o nome do X comum (sem
-    ele, o rótulo do X do primeiro arquivo). ValueError com mensagem para o
-    usuário se alguma escolha não fecha.
+    O arquivo fundido antes de existir: os itens com os rótulos finais, os
+    blocos e os avisos — sem copiar nenhum dado (a prévia da tela do merge
+    refaz isto a cada clique). 'fundir' executa o plano.
     """
-    nome = (nome or '').strip()
-    if not nome:
-        raise ValueError('Dê um nome para o arquivo fundido.')
+    itens: list
+    blocos: list          # (nome do bloco, arquivo de origem, índices dos itens, índice do X)
+    avisos: list
+    rotulos_x: list
+    arquivos: list        # nomes dos arquivos de origem, na ordem
+
+    def grupos(self) -> list:
+        """
+        [(arquivo de origem, [item y, ...]), ...] — o que a prévia lista,
+        agrupado por arquivo (os X e os σ não aparecem: vão junto).
+        """
+        grupos = {}
+        for item in self.itens:
+            if item.papel == 'y':
+                grupos.setdefault(item.arquivo, []).append(item)
+        return [(arquivo, grupos[arquivo]) for arquivo in self.arquivos if arquivo in grupos]
+
+
+def planejar_fusao(escolhas: list) -> PlanoFusao:
+    """
+    Valida cada escolha e calcula os rótulos finais, sem copiar dados.
+    Escolhas vazias são ignoradas. Não exige 2 arquivos (a prévia mostra o
+    que já foi escolhido); quem exige é 'fundir'. ValueError com mensagem
+    para o usuário se alguma escolha não fecha.
+    """
     escolhas = [e for e in escolhas if not e.vazia]
-    if len({id(e.arquivo) for e in escolhas}) < 2:
-        raise ValueError('Escolha dados de pelo menos 2 arquivos para fundir.')
-
     itens: list[_Item] = []
     blocos_brutos = []        # (nome do bloco, origem, índices dos itens, índice do X)
     avisos = []
@@ -152,24 +173,25 @@ def fundir(nome: str, escolhas: list, rotulo_eixo: str | None = None) -> Arquivo
         rotulo_x = arq.rotulo(eixo_x)
         rotulos_x.append(rotulo_x)
 
-        def item_x(bloco, valores):
+        def item_x(bloco, ler):
             return novo_item(bloco=bloco, rotulo=rotulo_x, fonte=fonte, origem=ORIGEM_EIXO,
-                             status=StatusCanal.OCULTO, papel='x', dados=valores,
+                             status=StatusCanal.OCULTO, papel='x', ler=ler, arquivo=arq.nome,
                              prefs=arq.preferencias.por_canal.get(eixo_x))
 
         # Bloco da tabela: o X + as colunas escolhidas, com as linhas de agora.
         if colunas:
             tabela = arq.tabela_da_coluna(eixo_x)
             b = len(blocos_brutos)
-            ix = item_x(b, tabela[eixo_x].to_numpy(copy=True))
+            ix = item_x(b, lambda t=tabela, c=eixo_x: t[c].to_numpy(copy=True))
             idx = [ix]
             for coluna in colunas:
                 canal = arq.canais[coluna]
                 formula = f'{arq.nome}: {canal.formula}' if canal.formula else None
                 idx.append(novo_item(bloco=b, rotulo=canal.rotulo, fonte=fonte, origem=canal.origem
                                      if canal.origem != 'indice' else 'original',
-                                     formula=formula, dados=tabela[coluna].to_numpy(copy=True),
-                                     prefs=arq.preferencias.por_canal.get(coluna)))
+                                     formula=formula, ler=lambda t=tabela, c=coluna: t[c].to_numpy(copy=True),
+                                     prefs=arq.preferencias.por_canal.get(coluna),
+                                     arquivo=arq.nome, ref=('coluna', coluna)))
             blocos_brutos.append((fonte, arq.nome, idx, ix))
 
         # Um bloco por análise: x′, y′ (e σ).
@@ -181,19 +203,39 @@ def fundir(nome: str, escolhas: list, rotulo_eixo: str | None = None) -> Arquivo
                 avisos.append(f"O x′ de '{canal.rotulo}' ({arq.nome}) foi reescrito na calculadora: "
                               f"pode não corresponder mais a '{rotulo_x}'.")
             b = len(blocos_brutos)
-            ix = item_x(b, np.array(canal.serie.x, dtype=float))
+            serie = canal.serie
+            ix = item_x(b, lambda s=serie: np.array(s.x, dtype=float))
             iy = novo_item(bloco=b, rotulo=canal.rotulo, fonte=fonte, origem=ORIGEM_ANALISE,
                            formula=f'{arq.nome}: {canal.formula}' if canal.formula else None,
-                           dados=np.array(canal.serie.y, dtype=float),
-                           prefs=arq.preferencias.por_canal.get(nome_analise))
+                           ler=lambda s=serie: np.array(s.y, dtype=float),
+                           prefs=arq.preferencias.por_canal.get(nome_analise),
+                           arquivo=arq.nome, ref=('analise', nome_analise))
             idx = [ix, iy]
-            if canal.serie.sigma is not None:
+            if serie.sigma is not None:
                 idx.append(novo_item(bloco=b, rotulo=f'σ {canal.rotulo}', fonte=fonte, origem=ORIGEM_SIGMA,
-                                     status=StatusCanal.OCULTO, papel='sigma', sigma_de=iy,
-                                     dados=np.array(canal.serie.sigma, dtype=float)))
+                                     status=StatusCanal.OCULTO, papel='sigma', sigma_de=iy, arquivo=arq.nome,
+                                     ler=lambda s=serie: np.array(s.sigma, dtype=float)))
             blocos_brutos.append((canal.rotulo, arq.nome, idx, ix))
 
     _resolver_rotulos(itens)
+    return PlanoFusao(itens=itens, blocos=blocos_brutos, avisos=avisos, rotulos_x=rotulos_x,
+                      arquivos=list(dict.fromkeys(e.arquivo.nome for e in escolhas)))
+
+
+def fundir(nome: str, escolhas: list, rotulo_eixo: str | None = None) -> Arquivo:
+    """
+    Arquivo novo 'nome' com o que foi escolhido em cada arquivo. Precisa de
+    itens de pelo menos 2 arquivos. 'rotulo_eixo' é o nome do X comum (sem
+    ele, o rótulo do X do primeiro arquivo). ValueError com mensagem para o
+    usuário se alguma escolha não fecha.
+    """
+    nome = (nome or '').strip()
+    if not nome:
+        raise ValueError('Dê um nome para o arquivo fundido.')
+    if len({id(e.arquivo) for e in escolhas if not e.vazia}) < 2:
+        raise ValueError('Escolha dados de pelo menos 2 arquivos para fundir.')
+    plano = planejar_fusao(escolhas)
+    itens, blocos_brutos, avisos, rotulos_x = plano.itens, plano.blocos, plano.avisos, plano.rotulos_x
 
     # Nomes internos únicos em D, a partir dos rótulos finais.
     usados, nomes = set(), []
@@ -208,12 +250,12 @@ def fundir(nome: str, escolhas: list, rotulo_eixo: str | None = None) -> Arquivo
 
     blocos = []
     for nome_bloco, origem, idx, ix in blocos_brutos:
-        df = pd.DataFrame({nomes[i]: itens[i].dados for i in idx})
+        df = pd.DataFrame({nomes[i]: itens[i].ler() for i in idx})
         blocos.append(Bloco.de_tabela(nome_bloco, df, origem=origem, eixo_x=nomes[ix]))
 
     fundido = Arquivo(
         nome=nome, blocos=blocos, avisos=avisos,
-        info={'fundido_de': [e.arquivo.nome for e in escolhas],
+        info={'fundido_de': plano.arquivos, 'encoding': 'fundido',
               'n_linhas': sum(len(b) for b in blocos), 'n_colunas': len(itens)},
         eixo_comum=(rotulo_eixo or '').strip() or rotulos_x[0],
     )

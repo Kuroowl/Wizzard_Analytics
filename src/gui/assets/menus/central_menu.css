@@ -566,3 +566,240 @@
   cursor: not-allowed;
   opacity: 0.7;
 }
+
+/* ==========================================================================
+   Modo Merge (Fundir arquivos) — src/gui/fusao.py
+   Cobre a área central inteira (o gráfico continua por baixo, intacto):
+   colunas dos arquivos lado a lado (rolam na horizontal) e, fixa à direita,
+   a coluna da prévia com o botão Merge no pé. Fundo com o SVG apagado,
+   como a área do gráfico (provisório: graph.svg).
+   ========================================================================== */
+.area-modo-fundir {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: none;
+  gap: 14px;
+  padding: 14px;
+  background-color: var(--cor-fundo-grafico);
+}
+
+.area-modo-fundir::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("../icones/graph.svg");
+  background-repeat: no-repeat;
+  background-position: center center;
+  background-size: 40% auto;
+  opacity: 0.12;
+  pointer-events: none;
+}
+
+.fundir-colunas {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+}
+
+.fundir-coluna,
+.fundir-previa {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background-color: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--cor-borda);
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(27, 36, 48, 0.06);
+}
+
+.fundir-coluna {
+  flex: 0 0 220px;
+  padding: 10px;
+  overflow-y: auto;
+}
+
+.fundir-coluna.com-itens { border-color: var(--cor-accent); }
+
+.fundir-coluna-cabecalho {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.fundir-coluna-nome {
+  font-family: var(--fonte-ui);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cor-texto-escuro);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fundir-coluna-contagem {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--cor-accent);
+}
+
+.fundir-x {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.fundir-x-rotulo {
+  font-family: var(--fonte-dado);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cor-texto-mudo);
+}
+
+.fundir-x-dropdown { flex: 1 1 auto; font-size: 12px; }
+
+.fundir-secao-titulo {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cor-texto-mudo);
+  margin: 10px 0 4px 0;
+}
+
+.fundir-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fundir-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  padding: 5px 8px;
+  font-family: var(--fonte-dado);
+  font-size: 12px;
+  color: var(--cor-texto-escuro);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.1s, border-color 0.1s;
+}
+
+.fundir-item:hover { background: rgba(47, 165, 160, 0.12); }
+
+.fundir-item.destacado {
+  background: rgba(47, 165, 160, 0.22);
+  border-color: var(--cor-accent);
+  font-weight: 600;
+}
+
+.fundir-item.desligado {
+  color: var(--cor-texto-mudo);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.fundir-item.desligado:hover { background: transparent; }
+
+.fundir-item-rotulo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fundir-item-marcador {
+  flex: 0 0 auto;
+  color: var(--cor-accent);
+  font-size: 11px;
+}
+
+.fundir-vazio {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--cor-texto-mudo);
+  padding: 2px 8px;
+}
+
+/* A prévia: mesma moldura, borda de destaque; a lista rola e o botão
+   Merge fica sempre visível no pé. */
+.fundir-previa {
+  flex: 0 0 250px;
+  padding: 10px;
+  border: 2px solid var(--cor-accent);
+}
+
+.fundir-previa-titulo {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cor-accent);
+  margin-bottom: 6px;
+}
+
+.fundir-previa-cabecalho {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.fundir-previa-nome {
+  font-family: var(--fonte-ui);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--cor-texto-escuro);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fundir-previa-x {
+  font-family: var(--fonte-dado);
+  font-size: 11px;
+  color: var(--cor-texto-mudo);
+  margin-top: 2px;
+}
+
+.fundir-previa-lista {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.fundir-previa-instrucao { padding: 12px 4px; font-style: normal; }
+
+.fundir-executar {
+  flex: 0 0 auto;
+  margin-top: 10px;
+  padding: 9px 0;
+  border: none;
+  border-radius: 6px;
+  background: var(--cor-accent);
+  color: #fff;
+  font-family: var(--fonte-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.fundir-executar:hover:not(:disabled) { filter: brightness(1.08); }
+
+.fundir-executar:disabled {
+  background: var(--cor-borda);
+  color: var(--cor-texto-mudo);
+  cursor: not-allowed;
+}
