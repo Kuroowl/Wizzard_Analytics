@@ -37,18 +37,22 @@ class Bloco:
     eixo_x       num arquivo fundido, a coluna deste bloco que é o X comum
                  (Arquivo.eixo_comum). None num arquivo comum: lá o X é
                  qualquer coluna que o usuário escolher.
+    analise      num arquivo fundido, o bloco é uma análise importada (x′,
+                 y′, σ): resultado pronto, não é cortado junto com os dados.
     """
     nome: str
     df_original: pd.DataFrame
     df_editado: pd.DataFrame
     origem: str | None = None
     eixo_x: str | None = None
+    analise: bool = False
 
     @classmethod
     def de_tabela(cls, nome: str, df: pd.DataFrame, origem: str | None = None,
-                  eixo_x: str | None = None) -> 'Bloco':
+                  eixo_x: str | None = None, analise: bool = False) -> 'Bloco':
         """Bloco novo a partir de uma tabela: original e cópia de trabalho iguais."""
-        return cls(nome=nome, df_original=df.copy(), df_editado=df.copy(), origem=origem, eixo_x=eixo_x)
+        return cls(nome=nome, df_original=df.copy(), df_editado=df.copy(), origem=origem,
+                   eixo_x=eixo_x, analise=analise)
 
     @property
     def colunas(self) -> list:

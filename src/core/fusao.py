@@ -251,7 +251,8 @@ def fundir(nome: str, escolhas: list, rotulo_eixo: str | None = None) -> Arquivo
     blocos = []
     for nome_bloco, origem, idx, ix in blocos_brutos:
         df = pd.DataFrame({nomes[i]: itens[i].ler() for i in idx})
-        blocos.append(Bloco.de_tabela(nome_bloco, df, origem=origem, eixo_x=nomes[ix]))
+        analise = any(itens[i].origem == ORIGEM_ANALISE for i in idx)
+        blocos.append(Bloco.de_tabela(nome_bloco, df, origem=origem, eixo_x=nomes[ix], analise=analise))
 
     fundido = Arquivo(
         nome=nome, blocos=blocos, avisos=avisos,

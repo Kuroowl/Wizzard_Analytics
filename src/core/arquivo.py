@@ -413,9 +413,9 @@ class Arquivo:
             return self._bloco_unico()
         blocos = {id(self.bloco_da_coluna(n)): self.bloco_da_coluna(n) for n in nomes}
         if len(blocos) > 1:
-            origens = ', '.join(f"'{b.nome}'" for b in blocos.values())
+            origens = ', '.join(dict.fromkeys(f"'{b.origem or b.nome}'" for b in blocos.values()))
             raise ValueError(f'as colunas vêm de tabelas diferentes ({origens}): '
-                             'só colunas da mesma tabela se combinam linha a linha.')
+                             'só colunas do mesmo arquivo de origem se combinam linha a linha.')
         return next(iter(blocos.values()))
 
     # --- Gráfico ---------------------------------------------------
@@ -735,22 +735,36 @@ class Arquivo:
 
     # --- Corte de dados (Aparar / Excluir) ---------------------------
 
-    def cortar_dados(self, eixo_x: str, limite_a, limite_b, modo: str = 'aparar') -> None:
+    def cortar_dados(self, eixo_x: str, limite_a, limite_b, modo: str = 'aparar') -> list:
         """
         'aparar': mantém só o trecho entre os limites; 'excluir': remove o
         trecho. Os limites podem vir em qualquer ordem (são os dois cliques
         no gráfico). Corta a tabela (bloco) onde está 'eixo_x': todas as
         colunas dela mudam — derivados ficam desatualizados.
+
+        Com o X comum (arquivo fundido), o trecho vale para TODAS as tabelas
+        de dados, cada uma cortada no próprio X; as análises importadas
+        (resultados prontos) não são cortadas. Devolve os nomes das tabelas
+        que ficaram sem nenhum ponto.
         """
         if modo not in ('aparar', 'excluir'):
             raise ValueError(f"modo deve ser 'aparar' ou 'excluir', não {modo!r}.")
         minimo, maximo = sorted((limite_a, limite_b))
         cortar = excluir_dados if modo == 'excluir' else aparar_dados
-        bloco = self.bloco_da_coluna(eixo_x)
-        bloco.df_editado = cortar(bloco.df_editado, eixo_x, minimo, maximo)
-        self._dados_alterados(bloco.colunas)
+        if eixo_x == EIXO_COMUM:
+            alvos = [(b, b.eixo_x) for b in self.blocos if b.eixo_x and not b.analise]
+        else:
+            alvos = [(self.bloco_da_coluna(eixo_x), eixo_x)]
+        vazios = []
+        for bloco, coluna_x in alvos:
+            antes = len(bloco)
+            bloco.df_editado = cortar(bloco.df_editado, coluna_x, minimo, maximo)
+            self._dados_alterados(bloco.colunas)
+            if antes and not len(bloco):
+                vazios.append(bloco.nome)
         self.preview_amostragem = None     # calculado sobre os dados de antes do corte
         self.invalidar_grafico()
+        return vazios
 
     def _dados_alterados(self, colunas) -> None:
         for coluna in colunas:

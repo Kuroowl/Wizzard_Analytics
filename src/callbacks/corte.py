@@ -103,12 +103,6 @@ def registrar_callbacks_corte(app, estado):
             raise PreventUpdate
         if not aba_ativa or aba_ativa not in estado.arquivos:
             raise PreventUpdate
-        if estado.arquivos[aba_ativa].fundido:
-            # Corte num arquivo fundido (cada tabela tem o seu X): ainda em
-            # definição — ver claude/fase5-merge-plano.md.
-            return (*(no_update,) * 5, Feedback.aviso(
-                'Aparar/Excluir num arquivo fundido ainda não está disponível. '
-                'Corte os arquivos de origem antes de fundir.'))
 
         # Preserva se o painel de edição JÁ estava aberto antes de
         # começar a seleção — 'painel_ativo' viaja dentro de
@@ -315,12 +309,21 @@ def registrar_callbacks_corte(app, estado):
 
         arquivo = estado.arquivos[aba_ativa]
         eixo_x = resolver_eixo_x(estado, arquivo)
+        # Arquivo fundido: o trecho vale para todas as tabelas de dados (cada
+        # uma no seu X); as análises importadas não são cortadas.
         if tipo == 'excluir':
-            arquivo.cortar_dados(eixo_x, primeiro, segundo, modo='excluir')
-            feedback = Feedback.sucesso('Trecho excluído! O que estava entre os dois cortes sumiu, o resto ficou.')
+            vazios = arquivo.cortar_dados(eixo_x, primeiro, segundo, modo='excluir')
+            texto = 'Trecho excluído! O que estava entre os dois cortes sumiu, o resto ficou.'
         else:
-            arquivo.cortar_dados(eixo_x, primeiro, segundo, modo='aparar')
-            feedback = Feedback.sucesso('Dados aparados! Só ficou o que estava entre os dois cortes.')
+            vazios = arquivo.cortar_dados(eixo_x, primeiro, segundo, modo='aparar')
+            texto = 'Dados aparados! Só ficou o que estava entre os dois cortes.'
+        if arquivo.fundido:
+            texto += ' (Em todos os arquivos de origem; as análises importadas não foram cortadas.)'
+        if vazios:
+            nomes = ', '.join(f"'{n}'" for n in vazios)
+            feedback = Feedback.aviso(f'{texto} {nomes} ficou sem nenhum ponto nesse trecho.')
+        else:
+            feedback = Feedback.sucesso(texto)
 
         fig = construir_figura_serie_temporal(estado, aba_ativa)
         arquivo.figura = fig

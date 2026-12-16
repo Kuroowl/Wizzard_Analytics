@@ -297,3 +297,49 @@ class TestFundidoFunciona(unittest.TestCase):
             self.d.adicionar_canal_calculado('errado', r.valores.tolist(), 'x', bloco=self.d.bloco_da_coluna(self.p_a))
         with self.assertRaisesRegex(ValueError, 'pelo menos uma coluna'):
             avaliar_calculo('2+3', self.d, self.estado)
+
+
+class TestCorteNoFundido(unittest.TestCase):
+    """5.5: no arquivo fundido o corte vale para todas as tabelas de dados; as análises não são cortadas."""
+
+    def setUp(self):
+        from src.core.arquivo import EIXO_COMUM
+        self.X = EIXO_COMUM
+        self.a = ensaio('ensaio1.csv', 101)                 # t de 0 a 10
+        self.b = ensaio('ensaio2.csv', 51, 5, 30)           # t de 5 a 30
+        self.mm = com_media_movel(self.a)
+        self.d = fundir('D', [EscolhaFusao(self.a, colunas=['p'], analises=[self.mm.nome]),
+                              EscolhaFusao(self.b, colunas=['p'])])
+        self.bloco_a, self.bloco_mm, self.bloco_b = self.d.blocos
+
+    def test_marca_os_blocos_de_analise(self):
+        self.assertEqual([b.analise for b in self.d.blocos], [False, True, False])
+
+    def test_aparar_corta_cada_tabela_no_seu_x(self):
+        vazios = self.d.cortar_dados(self.X, 8, 6, modo='aparar')
+        self.assertEqual(vazios, [])
+        x_a = self.bloco_a.df_editado[self.bloco_a.eixo_x]
+        x_b = self.bloco_b.df_editado[self.bloco_b.eixo_x]
+        self.assertTrue(((x_a >= 6) & (x_a <= 8)).all())
+        self.assertTrue(((x_b >= 6) & (x_b <= 8)).all())
+        self.assertEqual(len(self.bloco_mm), 10)            # a análise importada não muda
+        self.assertEqual(len(self.a.df_editado), 101)       # nem o arquivo de origem
+
+    def test_excluir_e_tabela_que_fica_vazia(self):
+        vazios = self.d.cortar_dados(self.X, 12, 40, modo='aparar')
+        self.assertEqual(vazios, ['ensaio1'])
+        self.assertEqual(len(self.bloco_a), 0)
+        self.d.cortar_dados(self.X, 15, 20, modo='excluir')
+        x_b = self.bloco_b.df_editado[self.bloco_b.eixo_x]
+        self.assertFalse(((x_b >= 15) & (x_b <= 20)).any())
+
+    def test_analise_feita_no_fundido_fica_desatualizada_e_recalcula(self):
+        p_b = next(c for c in self.bloco_b.colunas if c != self.bloco_b.eixo_x)
+        s = self.d.serie_do_canal(p_b, self.X)
+        no = self.d.registrar_derivado('downsampling', {'n_pontos': 5},
+                                       am.executar_operacao('downsampling', s, {'n_pontos': 5}), p_b, self.X)
+        self.d.cortar_dados(self.X, 10, 20)
+        self.assertTrue(self.d.derivado_desatualizado(no.id))
+        relatorio = self.d.recalcular_derivado(no.id)
+        self.assertEqual(relatorio.pendencias, [])
+        self.assertTrue(((no.serie.x >= 10) & (no.serie.x <= 20)).all())
