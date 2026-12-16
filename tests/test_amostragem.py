@@ -150,9 +150,10 @@ class TestCatalogo(unittest.TestCase):
 
     def test_executar_e_parametros_iniciais(self):
         s = serie_linear()
-        for chave in am.OPERACOES:
-            parametros = am.parametros_iniciais(chave, s)
-            r = am.executar_operacao(chave, s, parametros)
+        for chave, op in am.OPERACOES.items():
+            entrada = [s, s] if op.multiplas_origens else s      # média entre curvas: uma lista
+            parametros = am.parametros_iniciais(chave, entrada)
+            r = am.executar_operacao(chave, entrada, parametros)
             self.assertFalse(r.serie.vazia, chave)
 
     def test_parametro_faltando(self):

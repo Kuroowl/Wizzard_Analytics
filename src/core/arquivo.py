@@ -29,7 +29,9 @@ from src.core.derivados import (
     OPERACAO_CALCULADORA, PARAMETROS_NA_UNIDADE_DE_X, ArvoreDerivados, CanalDerivado, DerivadoDuplicado, NoDerivado,
     PendenciaRecalculo, PreviewAmostragem, RelatorioRecalculo, Serie, parametros_iguais,
 )
-from src.core.operations.amostragem import ResultadoAmostragem, executar_operacao, nome_padrao
+from src.core.operations.amostragem import (
+    OPERACOES, ResultadoAmostragem, executar_operacao, nome_padrao, rotulo_operacao,
+)
 from src.core.operations.calculadora import analises_da_expressao, avaliar_com_series
 from src.core.operations.sampling import aparar_dados, excluir_dados
 from src.core.rotulos import sanitizar_rotulo_para_nome_coluna
@@ -52,6 +54,11 @@ ORIGEM_SIGMA = "sigma"
 # colide com nenhuma coluna (fundir() o reserva).
 EIXO_COMUM = '__x_comum__'
 ORIGEM_EIXO_COMUM = "eixo_comum"
+
+
+def _multiplas_origens(operacao) -> bool:
+    op = OPERACOES.get(operacao)
+    return bool(op and op.multiplas_origens)
 
 
 class ArquivoComVariosBlocos(RuntimeError):
@@ -804,10 +811,15 @@ class Arquivo:
         Não mexe na árvore. Erros de parâmetro/dados: ValueError (o preview
         anterior continua).
         """
-        if pai is not None:
-            no_pai = self.arvore.no(pai)
-            canal_y, eixo_x = no_pai.canal_raiz, no_pai.eixo_x
-        resultado = executar_operacao(operacao, self.serie_de_origem(canal_y, eixo_x, pai), parametros)
+        if _multiplas_origens(operacao):
+            canal_y, pai = self.origem_principal(parametros.get('origens'))
+            entrada = self.series_das_origens(parametros.get('origens'), eixo_x)
+        else:
+            if pai is not None:
+                no_pai = self.arvore.no(pai)
+                canal_y, eixo_x = no_pai.canal_raiz, no_pai.eixo_x
+            entrada = self.serie_de_origem(canal_y, eixo_x, pai)
+        resultado = executar_operacao(operacao, entrada, parametros)
         self.preview_amostragem = PreviewAmostragem(
             operacao=operacao, parametros=dict(parametros), canal_y=canal_y, eixo_x=eixo_x,
             serie=resultado.serie, info=dict(resultado.info), pai=pai,
@@ -857,15 +869,22 @@ class Arquivo:
         A mesma análise (mesma origem, operação e parâmetros) não entra duas
         vezes: DerivadoDuplicado, com o nó que já existe.
         """
-        if pai is not None:
-            no_pai = self.arvore.no(pai)
-            canal_y, eixo_x = no_pai.canal_raiz, no_pai.eixo_x
+        outros_pais = []
+        if _multiplas_origens(operacao):
+            canal_y, pai = self.origem_principal(parametros.get('origens'))
+            outros_pais = [ref for tipo, ref in parametros['origens'] if tipo == 'no' and ref != pai]
+            nome_automatico = self.nome_media(operacao, parametros['origens'])
+        else:
+            if pai is not None:
+                no_pai = self.arvore.no(pai)
+                canal_y, eixo_x = no_pai.canal_raiz, no_pai.eixo_x
+            nome_automatico = nome_padrao(operacao, self.rotulo_origem(canal_y, pai))
         existente = self.derivado_equivalente(operacao, parametros, canal_y, eixo_x, pai)
         if existente is not None:
             raise DerivadoDuplicado(existente)
         no = NoDerivado(
             id=self.arvore.novo_id(),
-            nome=nome or self._nome_livre(nome_padrao(operacao, self.rotulo_origem(canal_y, pai))),
+            nome=nome or self._nome_livre(nome_automatico),
             canal_raiz=canal_y,
             eixo_x=eixo_x,
             pai=pai,
@@ -873,9 +892,51 @@ class Arquivo:
             parametros=dict(parametros),
             serie=resultado.serie,
             info=dict(resultado.info),
+            outros_pais=outros_pais,
         )
         self._carimbar(no)
         return self.arvore.adicionar(no)
+
+    # --- Operações com várias origens (média entre curvas) --------------
+    # 'origens' (nos parâmetros): [['canal', nome interno] | ['no', id], ...],
+    # na ordem em que foram clicadas. O nó fica debaixo da 1ª (canal raiz /
+    # pai); as outras análises de origem são 'outros_pais' (⚠ e exclusão
+    # acompanham), e os canais de origem entram no carimbo de versões.
+
+    def origem_principal(self, origens) -> tuple:
+        """(canal raiz, pai) da 1ª origem. ValueError sem origens."""
+        if not origens:
+            raise ValueError('escolha as curvas de origem clicando na árvore.')
+        tipo, ref = origens[0]
+        if tipo == 'no':
+            return self.arvore.no(ref).canal_raiz, ref
+        return ref, None
+
+    def series_das_origens(self, origens, eixo_x) -> list:
+        """As séries atuais de cada origem, contra 'eixo_x'. ValueError se alguma não serve."""
+        series = []
+        for tipo, ref in origens or []:
+            if tipo == 'no':
+                if ref not in self.arvore:
+                    raise ValueError('uma das análises de origem não existe mais.')
+                no = self.arvore.no(ref)
+                if no.eixo_x != eixo_x:
+                    raise ValueError(f"'{no.nome}' foi calculada com X = '{self.rotulo(no.eixo_x)}'.")
+                series.append(no.serie)
+            else:
+                if not self.tem_coluna(ref):
+                    raise ValueError(f"a coluna '{ref}' não existe mais.")
+                series.append(self.serie_do_canal(ref, eixo_x))
+        return series
+
+    def rotulos_das_origens(self, origens) -> list:
+        return [self.arvore.no(ref).nome if tipo == 'no' and ref in self.arvore else self.rotulo(ref)
+                for tipo, ref in origens or []]
+
+    def nome_media(self, operacao, origens) -> str:
+        rotulos = self.rotulos_das_origens(origens)
+        nomes = ', '.join(rotulos[:3]) + (f' (+{len(rotulos) - 3})' if len(rotulos) > 3 else '')
+        return f'{rotulo_operacao(operacao)}: {nomes}'
 
     def _nome_livre(self, base: str) -> str:
         """'Downsampling sinal' -> 'Downsampling sinal (2)', '(3)'... se já existir."""
@@ -925,7 +986,9 @@ class Arquivo:
 
     def _carimbar(self, no: NoDerivado) -> None:
         """Marca o nó como calculado sobre os dados ATUAIS da origem."""
-        no.versoes_origem = {c: self.versoes_colunas.get(c, 0) for c in (no.eixo_x, no.canal_raiz)}
+        colunas = [no.eixo_x, no.canal_raiz] + [ref for tipo, ref in no.parametros.get('origens') or []
+                                                 if tipo == 'canal']
+        no.versoes_origem = {c: self.versoes_colunas.get(c, 0) for c in dict.fromkeys(colunas)}
         no.reescritas_x = self.reescritas_colunas.get(no.eixo_x, 0)
 
     def _origem_mudou(self, no: NoDerivado) -> bool:
@@ -999,6 +1062,8 @@ class Arquivo:
 
         def processar(no):
             parametros_no = novos.get(no.id, no.parametros)
+            if 'origens' in no.parametros and 'origens' not in parametros_no:
+                parametros_no = {**parametros_no, 'origens': no.parametros['origens']}
             if no.id not in novos and self._x_reescrito(no):
                 em_x = [p for p in PARAMETROS_NA_UNIDADE_DE_X if p in parametros_no]
                 if em_x:
@@ -1054,6 +1119,9 @@ class Arquivo:
             rotulos = {nome: self.arvore.no(id_origem).nome for nome, id_origem in refs.items()}
             x, y = avaliar_com_series(parametros['expressao'], series, self, None, rotulos)
             return ResultadoAmostragem(Serie(x, y), {'n_obtido': len(x)})
+        if _multiplas_origens(no.operacao):
+            return executar_operacao(no.operacao, self.series_das_origens(parametros.get('origens'), no.eixo_x),
+                                     parametros)
         entrada = self.arvore.no(no.pai).serie if no.pai else self.serie_do_canal(no.canal_raiz, no.eixo_x)
         return executar_operacao(no.operacao, entrada, parametros)
 

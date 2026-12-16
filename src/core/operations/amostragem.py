@@ -225,6 +225,90 @@ def ajuste_polinomial(serie: Serie, grau, n_pontos) -> ResultadoAmostragem:
 
 
 # ============================================================================
+# Média entre curvas (várias origens)
+# ============================================================================
+
+MAX_JANELAS_MEDIA_CURVAS = 1_000_000
+
+
+def _series_validas(series, minimo_curvas=2):
+    series = list(series or [])
+    if len(series) < minimo_curvas:
+        raise ValueError(f'escolha pelo menos {minimo_curvas} curvas de origem (clique nelas na árvore).')
+    for s in series:
+        _exigir_pontos(s, 1, 'A média entre curvas')
+    return series
+
+
+def delta_x_curvas(series) -> float:
+    """
+    Δx sugerido: com todas as curvas nos MESMOS pontos de X, o espaçamento
+    deles (média ponto a ponto); senão, o maior espaçamento típico entre as
+    curvas (cada janela tende a ter pelo menos um ponto de cada uma).
+    """
+    series = [s for s in series or [] if len(s) > 1]
+    if not series:
+        return 1.0
+    espacamentos = [float(np.median(np.diff(s.x))) for s in series]
+    espacamentos = [e for e in espacamentos if e > 0]
+    return max(espacamentos) if espacamentos else 1.0
+
+
+def media_entre_curvas(series, delta_x) -> ResultadoAmostragem:
+    """
+    Média de Y ENTRE curvas (não ao longo de X, como a média móvel): o eixo X
+    é dividido em janelas de largura Δx, centradas em x₀, x₀+Δx, x₀+2Δx...
+    (x₀ = o menor x de todas). Em cada janela, cada curva entra com UM valor
+    (a média dos pontos dela ali — uma curva com mais pontos não pesa mais);
+    o resultado é a média desses valores e o desvio padrão AMOSTRAL (N−1)
+    entre as curvas, no centro da janela. Com as curvas nos mesmos pontos de
+    X e Δx = o espaçamento deles, é a média ponto a ponto.
+
+    Janelas com menos de 2 curvas não têm desvio: são descartadas (quantas
+    em info['janelas_descartadas']).
+    """
+    series = _series_validas(series)
+    try:
+        delta_x = float(delta_x)
+    except (TypeError, ValueError):
+        raise ValueError('Δx precisa ser um número.') from None
+    if not np.isfinite(delta_x) or delta_x <= 0:
+        raise ValueError('Δx precisa ser maior que zero.')
+    x0 = min(float(s.x[0]) for s in series)
+    x1 = max(float(s.x[-1]) for s in series)
+    n_janelas = int(np.floor((x1 - x0) / delta_x + 0.5)) + 1
+    if n_janelas > MAX_JANELAS_MEDIA_CURVAS:
+        raise ValueError('Δx muito pequeno para esse intervalo de X: aumente o Δx.')
+
+    medias = np.full((len(series), n_janelas), np.nan)
+    for i, s in enumerate(series):
+        janela = np.clip(np.floor((s.x - x0) / delta_x + 0.5).astype(int), 0, n_janelas - 1)
+        soma = np.bincount(janela, weights=s.y, minlength=n_janelas)
+        conta = np.bincount(janela, minlength=n_janelas)
+        com_pontos = conta > 0
+        medias[i, com_pontos] = soma[com_pontos] / conta[com_pontos]
+
+    n_curvas = np.sum(~np.isnan(medias), axis=0)
+    validas = n_curvas >= 2
+    if not validas.any():
+        raise ValueError('as curvas não se sobrepõem em X (nenhuma janela com 2 curvas): '
+                         'confira o Δx ou as curvas escolhidas.')
+    centros = x0 + delta_x * np.arange(n_janelas)
+    media = np.nanmean(medias[:, validas], axis=0)
+    sigma = np.nanstd(medias[:, validas], axis=0, ddof=1)
+    return ResultadoAmostragem(
+        Serie(centros[validas], media, sigma),
+        info={
+            'n_obtido': int(validas.sum()),
+            'n_curvas': len(series),
+            'janelas_descartadas': int(((n_curvas > 0) & ~validas).sum()),
+            'curvas_por_ponto_min': int(n_curvas[validas].min()),
+            'curvas_por_ponto_max': int(n_curvas[validas].max()),
+        },
+    )
+
+
+# ============================================================================
 # Catálogo (o que a barra de operações oferece)
 # ============================================================================
 
@@ -234,6 +318,12 @@ class Operacao:
     rotulo: str          # nome na barra e no nome automático do nó
     funcao: object
     parametros_padrao: dict
+    # Mais de uma origem: a função recebe uma LISTA de séries (ex.: média
+    # entre curvas). Os parâmetros guardam também 'origens' (ver Arquivo).
+    multiplas_origens: bool = False
+
+
+OPERACAO_MEDIA_CURVAS = 'media_curvas'
 
 
 OPERACOES = {
@@ -241,6 +331,8 @@ OPERACOES = {
         Operacao('downsampling', 'Downsampling', downsampling, {'n_pontos': 500}),
         Operacao('media_movel', 'Média móvel', media_movel, {'n_pontos': 100, 'delta_x': None}),
         Operacao('ajuste_polinomial', 'Polynomial Fit', ajuste_polinomial, {'grau': 1, 'n_pontos': 200}),
+        Operacao(OPERACAO_MEDIA_CURVAS, 'Média entre curvas', media_entre_curvas, {'delta_x': None},
+                 multiplas_origens=True),
     )
 }
 
@@ -257,11 +349,17 @@ def parametros_iniciais(chave: str, serie: Serie) -> dict:
     parametros = dict(operacao(chave).parametros_padrao)
     if chave == 'media_movel' and parametros.get('delta_x') is None:
         parametros['delta_x'] = delta_x_sugerido(serie, parametros['n_pontos'])
+    if chave == OPERACAO_MEDIA_CURVAS and parametros.get('delta_x') is None:
+        parametros['delta_x'] = delta_x_curvas(serie)        # 'serie' é a lista das séries de origem
     return parametros
 
 
 def executar_operacao(chave: str, serie: Serie, parametros: dict) -> ResultadoAmostragem:
-    """Roda a operação 'chave' sobre 'serie'. Erros de parâmetro/dados: ValueError com texto pro usuário."""
+    """
+    Roda a operação 'chave' sobre 'serie' (uma LISTA de séries nas operações
+    de várias origens). Erros de parâmetro/dados: ValueError com texto pro
+    usuário.
+    """
     op = operacao(chave)
     faltando = [p for p in op.parametros_padrao if parametros.get(p) is None]
     if faltando:

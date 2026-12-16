@@ -737,7 +737,7 @@ def _desenhar_derivados_visiveis(fig, arquivo, eixo_x, colunas_y):
         elif no.operacao == 'downsampling':
             fig.add_trace(go.Scatter(x=x, y=y, mode='markers', name=no.nome,
                                      marker=dict(color=cor, size=7, line=dict(color='#FFFFFF', width=1))))
-        elif no.operacao == 'media_movel':
+        elif no.operacao in ('media_movel', 'media_curvas'):
             sigma = no.serie.sigma
             fig.add_trace(go.Scatter(x=x, y=y, mode='lines+markers', name=no.nome,
                                      line=dict(color=cor, width=2.5), marker=dict(color=cor, size=4),
@@ -759,7 +759,10 @@ def _desenhar_preview_amostragem(fig, arquivo, eixo_x):
     preview = arquivo.preview_amostragem
     if preview is None or preview.eixo_x != eixo_x:
         return
-    nome = 'Preview · ' + nome_padrao(preview.operacao, arquivo.rotulo_origem(preview.canal_y, preview.pai))
+    if 'origens' in preview.parametros:           # média entre curvas: várias origens
+        nome = 'Preview · ' + arquivo.nome_media(preview.operacao, preview.parametros['origens'])
+    else:
+        nome = 'Preview · ' + nome_padrao(preview.operacao, arquivo.rotulo_origem(preview.canal_y, preview.pai))
     x, y = preview.serie.x, preview.serie.y
 
     if preview.operacao == 'downsampling':
@@ -767,7 +770,7 @@ def _desenhar_preview_amostragem(fig, arquivo, eixo_x):
             x=x, y=y, mode='markers', name=nome,
             marker=dict(color=COR_PREVIEW, size=7, symbol='circle-open', line=dict(width=1.5)),
         ))
-    elif preview.operacao == 'media_movel':
+    elif preview.operacao in ('media_movel', 'media_curvas'):
         if preview.serie.sigma is not None:
             sigma = preview.serie.sigma
             fig.add_trace(go.Scatter(

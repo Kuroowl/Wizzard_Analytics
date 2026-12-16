@@ -2326,3 +2326,22 @@
 }
 
 .fundir-est-linha.extrapolado { color: #9A6B00; }
+
+/* Nova Amostragem — operação de várias origens (média entre curvas): as
+   curvas escolhidas na árvore aparecem como "chips" na caixa de origem. */
+.amostragem-origem.multipla {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.amostragem-origem-chip {
+  padding: 2px 8px;
+  border: 1px solid var(--cor-accent);
+  border-radius: 10px;
+  background: rgba(47, 165, 160, 0.14);
+  font-family: var(--fonte-dado);
+  font-size: 11px;
+  color: var(--cor-texto-escuro);
+}

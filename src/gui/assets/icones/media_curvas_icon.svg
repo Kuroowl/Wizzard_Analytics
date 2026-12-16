@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 448">
+  <!-- Média entre curvas (provisório): três curvas coloridas e a média, com barras de erro -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M40 150 C 110 70, 170 70, 224 120 S 340 190, 408 110" stroke="#1B2430" stroke-width="34"/>
+    <path d="M40 150 C 110 70, 170 70, 224 120 S 340 190, 408 110" stroke="#FF6B6B" stroke-width="18"/>
+    <path d="M40 330 C 110 250, 170 250, 224 300 S 340 370, 408 290" stroke="#1B2430" stroke-width="34"/>
+    <path d="M40 330 C 110 250, 170 250, 224 300 S 340 370, 408 290" stroke="#74C0FC" stroke-width="18"/>
+    <path d="M40 240 C 110 160, 170 160, 224 210 S 340 280, 408 200" stroke="#1B2430" stroke-width="30" stroke-dasharray="2 0"/>
+    <path d="M40 240 C 110 160, 170 160, 224 210 S 340 280, 408 200" stroke="#FFD43B" stroke-width="14"/>
+  </g>
+  <g stroke="#1B2430" stroke-width="16" stroke-linecap="round">
+    <line x1="132" y1="120" x2="132" y2="290"/><line x1="112" y1="120" x2="152" y2="120"/><line x1="112" y1="290" x2="152" y2="290"/>
+    <line x1="316" y1="180" x2="316" y2="350"/><line x1="296" y1="180" x2="336" y2="180"/><line x1="296" y1="350" x2="336" y2="350"/>
+  </g>
+  <circle cx="132" cy="205" r="30" fill="#94D82D" stroke="#1B2430" stroke-width="16"/>
+  <circle cx="316" cy="265" r="30" fill="#94D82D" stroke="#1B2430" stroke-width="16"/>
+</svg>

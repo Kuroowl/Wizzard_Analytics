@@ -26,6 +26,10 @@ O "contexto" (dict guardado em 'amostragem-contexto-store'):
                   o painel volta com eles em vez dos valores iniciais.
     confirmar     id da análise cuja 🗑 foi clicada uma vez e espera o 2º
                   clique (a exclusão tira canais de 'Análises do arquivo').
+    origens       operações de VÁRIAS origens (média entre curvas): as curvas
+                  escolhidas, [['canal', nome] | ['no', id], ...] na ordem do
+                  clique. Com uma delas escolhida na barra, clicar na árvore
+                  põe/tira da lista em vez de trocar a origem.
 
 Fluxo: escolher a operação na barra -> Preview (opcional) -> Apply grava na
 árvore, a operação desmarca e a análise nova fica SELECIONADA (seção
@@ -45,6 +49,8 @@ OPERACOES_BARRA = [
     ('downsampling', 'Downsampling', 'Escolhe N pontos da própria série, espalhados em X'),
     ('media_movel', 'Média móvel', 'Média e desvio padrão em janelas ±Δx'),
     ('ajuste_polinomial', 'Polynomial Fit', 'Ajusta um polinômio de grau 1, 2 ou 3'),
+    ('media_curvas', 'Média entre curvas',
+     'Média e desvio padrão de Y entre 2 ou mais curvas (clique nelas na árvore)'),
     ('model_fit', 'Model Fit', 'Em breve'),
 ]
 
@@ -53,6 +59,7 @@ ICONES_OPERACOES = {
     'downsampling': 'down_icon.png',
     'media_movel': 'moving_icon.png',
     'ajuste_polinomial': 'poly_icon.png',
+    'media_curvas': 'media_curvas_icon.svg',
     'model_fit': 'model_icon.png',
 }
 
@@ -70,11 +77,25 @@ CAMPOS_PARAMETROS = {
         'grau': ('Grau do polinômio', 'grau', 1),
         'n_pontos': ('Pontos da curva', 'inteiro', 2),
     },
+    'media_curvas': {
+        'delta_x': ('Janela Δx entre as curvas (na unidade de X)', 'real', 0),
+    },
 }
 
 CONTEXTO_VAZIO = {'canal_y': None, 'pai': None, 'selecionado': None,
                   'recalculando': None, 'motivo': None, 'renomeando': None,
-                  'detalhes': False, 'ultimos': {}, 'parou': None, 'confirmar': None}
+                  'detalhes': False, 'ultimos': {}, 'parou': None, 'confirmar': None, 'origens': []}
+
+
+def varias_origens(operacao) -> bool:
+    op = OPERACOES.get(operacao)
+    return bool(op and op.multiplas_origens)
+
+
+def origens_validas(arquivo, contexto) -> list:
+    """As origens escolhidas que ainda existem (canal com dados, análise na árvore)."""
+    return [[tipo, ref] for tipo, ref in contexto_normalizado(contexto)['origens']
+            if (tipo == 'no' and ref in arquivo.arvore) or (tipo == 'canal' and arquivo.tem_coluna(ref))]
 
 
 def contexto_normalizado(contexto):
@@ -142,6 +163,11 @@ def linhas_resultado(operacao, info):
             linhas.append(f"{info['janelas_vazias']} janela(s) sem pontos foram descartadas.")
     elif operacao == 'calculadora':
         linhas.append(f"{info.get('n_obtido', '?')} pontos.")
+    elif operacao == 'media_curvas':
+        linhas.append(f"{info['n_obtido']} pontos · média de {info['n_curvas']} curvas "
+                      f"({info['curvas_por_ponto_min']}–{info['curvas_por_ponto_max']} por ponto) · σ entre as curvas.")
+        if info['janelas_descartadas']:
+            linhas.append(f"{info['janelas_descartadas']} posição(ões) com só 1 curva foram descartadas.")
     elif operacao == 'ajuste_polinomial':
         linhas.append(info['equacao'])
         linhas.append(f"R² = {info['r2']:.6f}")
@@ -209,7 +235,9 @@ def _linha_no(arquivo, no, eixo_x, nivel, contexto, segmentos=None):
     canal = arquivo.canal_da_analise(no.id)       # virou canal (Add)?
     classes = ['amostragem-no']
     dicas = [f"{rotulo_operacao(no.operacao)} — {len(no.serie)} pontos"]
-    if len(no.pais) > 1:
+    if 'origens' in no.parametros:
+        dicas.append('Depende de: ' + ', '.join(f"'{n}'" for n in arquivo.rotulos_das_origens(no.parametros['origens'])) + '.')
+    elif len(no.pais) > 1:
         nomes = [arquivo.arvore.no(p).nome for p in no.pais if p in arquivo.arvore]
         dicas.append('Depende de: ' + ', '.join(f"'{n}'" for n in nomes) + '.')
     if not compativel:
@@ -218,7 +246,7 @@ def _linha_no(arquivo, no, eixo_x, nivel, contexto, segmentos=None):
     if desatualizado:
         classes.append('desatualizado')
         dicas.append('Os dados de origem mudaram depois desta análise.')
-    if no.id == contexto['pai']:
+    if no.id == contexto['pai'] or ['no', no.id] in contexto['origens']:
         classes.append('origem')
     if no.visivel and compativel:
         classes.append('visivel')
@@ -281,23 +309,40 @@ def _linhas_da_arvore(arquivo, raizes):
     UMA vez, logo abaixo da ÚLTIMA das suas origens na ordem da árvore —
     o braço da margem direita (_faixas_dos_bracos) liga as outras até ela.
     """
-    linhas, emitidos = [], set()
+    linhas, emitidos, raizes_emitidas = [], set(), set()
+
+    def pronto(no):
+        return all(p in emitidos for p in no.pais) and \
+            all(c in raizes_emitidas for c in _canais_de_origem(no))
+
+    def emitir(no, nivel):
+        emitidos.add(no.id)
+        linhas.append(('no', no, nivel))
+        descer(no.id, None, nivel + 1)
 
     def descer(id_pai, canal, nivel):
         for no in arquivo.arvore.filhos(id_pai, canal):
-            if no.id in emitidos or any(p not in emitidos for p in no.pais):
+            if no.id in emitidos or not pronto(no):
                 continue            # ainda falta uma origem: entra debaixo dela, mais adiante
-            emitidos.add(no.id)
-            linhas.append(('no', no, nivel))
-            descer(no.id, None, nivel + 1)
+            emitir(no, nivel)
 
     for canal in raizes:
         linhas.append(('raiz', canal))
+        raizes_emitidas.add(canal)
         antes = len(linhas)
         descer(None, canal, 1)
+        # Média entre curvas que esperava ESTE canal (a última das origens dela).
+        for no in list(arquivo.arvore):
+            if no.id not in emitidos and canal in _canais_de_origem(no) and pronto(no):
+                emitir(no, 1)
         if len(linhas) == antes:
             linhas.append(('vazio', canal))
     return linhas
+
+
+def _canais_de_origem(no):
+    """Os canais usados como origem por uma análise de várias origens (média entre curvas)."""
+    return [ref for tipo, ref in no.parametros.get('origens') or [] if tipo == 'canal']
 
 
 def _faixas_dos_bracos(linhas):
@@ -307,12 +352,16 @@ def _faixas_dos_bracos(linhas):
     sobrepõem na vertical ganham faixas diferentes.
     """
     posicao = {linha[1].id: i for i, linha in enumerate(linhas) if linha[0] == 'no'}
+    posicao_raiz = {linha[1]: i for i, linha in enumerate(linhas) if linha[0] == 'raiz'}
     bracos = []
     for i, linha in enumerate(linhas):
-        if linha[0] == 'no' and len(linha[1].pais) > 1:
-            pais = [posicao[p] for p in linha[1].pais if p in posicao]
-            if pais:
-                bracos.append((min(pais), i, set(pais)))
+        if linha[0] != 'no':
+            continue
+        no = linha[1]
+        pais = [posicao[p] for p in no.pais if p in posicao] + \
+            [posicao_raiz[c] for c in _canais_de_origem(no) if c in posicao_raiz]
+        if len(pais) > 1:
+            bracos.append((min(pais), i, set(pais)))
     faixas_fim = []                 # última linha ocupada de cada faixa
     alocados = []
     for inicio, fim, pais in sorted(bracos):
@@ -366,7 +415,7 @@ def renderizar_arvore_amostragem(arquivo, eixo_x, contexto=None):
             componentes.append(html.Div(className='amostragem-sem-analises', style=_estilo_linha(22, len(seg)),
                                         children=['sem análises', _bracos(seg)]))
             continue
-        eh_origem = contexto['pai'] is None and contexto['canal_y'] == canal
+        eh_origem = (contexto['pai'] is None and contexto['canal_y'] == canal) or ['canal', canal] in contexto['origens']
         no_grafico = canal in canais_y
         componentes.append(html.Div(
             id={'type': 'amostragem-raiz', 'canal': canal}, n_clicks=0,
@@ -394,6 +443,8 @@ def _texto_parametros(no):
     campos = CAMPOS_PARAMETROS.get(no.operacao, {})
     partes = []
     for nome, valor in no.parametros.items():
+        if nome == 'origens':
+            continue
         rotulo = campos.get(nome, (nome,))[0]
         partes.append(f"{rotulo}: {_numero(valor) if isinstance(valor, float) else valor}")
     return ' · '.join(partes)
@@ -403,8 +454,12 @@ def renderizar_cartao_no(arquivo, no, eixo_x, contexto):
     """Resultado da análise clicada e, se desatualizada, Recalcular/Manter."""
     desatualizado = arquivo.derivado_desatualizado(no.id)
     compativel = arquivo.derivado_compativel_com_x(no.id, eixo_x)
-    origem = ' + '.join(arquivo.arvore.no(p).nome for p in no.pais if p in arquivo.arvore) \
-        if no.pais else arquivo.rotulo(no.canal_raiz)
+    if 'origens' in no.parametros:
+        origem = ' + '.join(arquivo.rotulos_das_origens(no.parametros['origens']))
+    elif no.pais:
+        origem = ' + '.join(arquivo.arvore.no(p).nome for p in no.pais if p in arquivo.arvore)
+    else:
+        origem = arquivo.rotulo(no.canal_raiz)
     avisos = []
     acoes = []
     if desatualizado:
@@ -535,8 +590,9 @@ def canais_do_grafico(arquivo):
 def raizes_da_arvore(arquivo):
     """Os canais do Y e, depois, os que têm análises (histórico) mesmo fora do Y."""
     canais_y = canais_do_grafico(arquivo)
-    com_analises = [c for c in arquivo.arvore.canais_com_derivados()
-                    if c not in canais_y and arquivo.tem_coluna(c)]
+    com_analises = arquivo.arvore.canais_com_derivados() + \
+        [c for no in arquivo.arvore for c in _canais_de_origem(no)]      # origens das médias entre curvas
+    com_analises = [c for c in dict.fromkeys(com_analises) if c not in canais_y and arquivo.tem_coluna(c)]
     return canais_y + com_analises
 
 
@@ -603,6 +659,8 @@ def renderizar_config_amostragem(arquivo, eixo_x, operacao, contexto=None):
             caixa_origem,
             html.Div('Escolha uma operação na barra acima do gráfico.', className='amostragem-vazio'),
         ])
+    if varias_origens(operacao):
+        return _config_varias_origens(arquivo, eixo_x, operacao, contexto, no_sel)
 
     compativel = eixo_origem == eixo_x
     preview = preview_desta_configuracao(arquivo, operacao, canal_y, eixo_origem, pai)
@@ -631,6 +689,87 @@ def renderizar_config_amostragem(arquivo, eixo_x, operacao, contexto=None):
         html.Div(className='amostragem-param', children=[
             html.Label('Eixo X', className='amostragem-param-rotulo'),
             html.Div(arquivo.rotulo(eixo_origem) if eixo_origem else '—', className='amostragem-param-fixo'),
+        ]),
+        *[_campo_parametro(operacao, nome, _formatar_parametro(valor)) for nome, valor in parametros.items()],
+        html.Div(info, className='amostragem-info') if info else None,
+        html.Div(id='amostragem-resultado', className='amostragem-resultado',
+                 children=renderizar_resultado_amostragem(preview)),
+        html.Div(className='amostragem-acoes', children=[
+            html.Button('Preview', id='amostragem-preview', n_clicks=0, disabled=not pode_operar,
+                        title='Mostra o resultado no gráfico, sem registrar',
+                        className='amostragem-acao-btn'),
+            html.Button('Recalcular' if recalculando else 'Apply', id='amostragem-ok', n_clicks=0,
+                        disabled=not pode_operar,
+                        title=('Recalcula esta análise com estes parâmetros e segue a cadeia'
+                               if recalculando else 'Grava esta análise na árvore e a seleciona'),
+                        className='amostragem-acao-btn principal'),
+        ]),
+    ])
+
+
+def preview_das_origens(arquivo, operacao, origens, eixo_x):
+    """O preview em exibição, se ele é desta operação, destas origens e deste X."""
+    preview = arquivo.preview_amostragem
+    if preview and preview.operacao == operacao and preview.eixo_x == eixo_x \
+            and preview.parametros.get('origens') == origens:
+        return preview
+    return None
+
+
+def _caixa_origens(arquivo, origens):
+    """'Curvas de origem': as escolhidas na árvore (clicar põe/tira)."""
+    if origens:
+        conteudo = [html.Span(nome, className='amostragem-origem-chip')
+                    for nome in arquivo.rotulos_das_origens(origens)]
+        detalhe = f'{len(origens)} curva(s)' + ('' if len(origens) >= 2 else ' — escolha pelo menos 2')
+        conteudo.append(html.Span(detalhe, className='amostragem-origem-detalhe'))
+    else:
+        conteudo = html.Span('Clique em 2 ou mais canais ou análises na árvore acima (de novo para tirar).',
+                             className='amostragem-origem-vazia')
+    return html.Div(className='amostragem-param', children=[
+        html.Label('Curvas de origem', className='amostragem-param-rotulo'),
+        html.Div(conteudo, className='amostragem-origem multipla' + ('' if origens else ' vazia')),
+    ])
+
+
+def _config_varias_origens(arquivo, eixo_x, operacao, contexto, no_sel):
+    """
+    Configuração de uma operação de várias origens (média entre curvas): as
+    curvas escolhidas na árvore, o X, os parâmetros e Preview / Apply. Os
+    valores dos parâmetros seguem a mesma ordem de preferência das outras.
+    """
+    origens = origens_validas(arquivo, contexto)
+    recalculando = no_sel is not None and contexto['recalculando'] == no_sel.id
+    preview = preview_das_origens(arquivo, operacao, origens, eixo_x)
+    erro, series = None, []
+    try:
+        series = arquivo.series_das_origens(origens, eixo_x)
+    except (ValueError, KeyError) as e:
+        erro = e.args[0] if e.args else str(e)
+    ultimos = (contexto['ultimos'] or {}).get(operacao)
+    if recalculando:
+        parametros = dict(no_sel.parametros)
+    elif preview:
+        parametros = dict(preview.parametros)
+    elif ultimos:
+        parametros = {**parametros_iniciais(operacao, series), **ultimos}
+    elif series:
+        parametros = parametros_iniciais(operacao, series)
+    else:
+        parametros = {nome: valor for nome, valor in OPERACOES[operacao].parametros_padrao.items()}
+    parametros.pop('origens', None)
+    if erro:
+        info = f'Não dá para usar essas curvas: {erro}'
+    elif len(origens) >= 2:
+        info = f'Média de {len(origens)} curvas, posição a posição de X (janelas de Δx).'
+    else:
+        info = ''
+    pode_operar = len(origens) >= 2 and erro is None
+    return html.Div(className='amostragem-config', children=[
+        _caixa_origens(arquivo, origens),
+        html.Div(className='amostragem-param', children=[
+            html.Label('Eixo X', className='amostragem-param-rotulo'),
+            html.Div(arquivo.rotulo(eixo_x) if eixo_x else '—', className='amostragem-param-fixo'),
         ]),
         *[_campo_parametro(operacao, nome, _formatar_parametro(valor)) for nome, valor in parametros.items()],
         html.Div(info, className='amostragem-info') if info else None,

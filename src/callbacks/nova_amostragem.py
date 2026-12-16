@@ -38,8 +38,8 @@ from src.core.operations.amostragem import OPERACOES
 from src.core.plotting.plotter import construir_figura_serie_temporal, resolver_eixo_x
 from src.gui.amostragem import (
     CAMPOS_PARAMETROS, CONTEXTO_VAZIO, OPERACOES_BARRA, classe_botao_operacao,
-    contexto_normalizado, origem_efetiva, renderizar_painel_amostragem,
-    renderizar_resultado_amostragem,
+    contexto_normalizado, origem_efetiva, origens_validas, renderizar_painel_amostragem,
+    renderizar_resultado_amostragem, varias_origens,
 )
 from src.gui.analises import renderizar_analises_da_aba_ativa
 from src.gui.feedback import Feedback, saida_feedback
@@ -311,8 +311,18 @@ def registrar_callbacks_nova_amostragem(app, estado):
             raise PreventUpdate
         contexto = {**contexto_normalizado(contexto), 'recalculando': None, 'renomeando': None}
         figura = tirar_preview(aba_ativa)
-        feedback = Feedback.instrucao(
-            f'{OPERACOES[operacao].rotulo}: escolha a origem e os parâmetros e clique em Preview.')
+        if varias_origens(operacao):
+            # A origem que já estava escolhida entra como a 1ª curva da média.
+            arquivo = arquivo_da(aba_ativa)
+            if arquivo is not None and not origens_validas(arquivo, contexto):
+                canal_y, _, pai = origem_efetiva(arquivo, _eixo_x(estado, arquivo), contexto)
+                contexto['origens'] = [['no', pai]] if pai else ([['canal', canal_y]] if canal_y else [])
+            feedback = Feedback.instrucao(
+                f'{OPERACOES[operacao].rotulo}: clique em 2 ou mais curvas ou análises na árvore '
+                '(de novo para tirar) e clique em Preview.')
+        else:
+            feedback = Feedback.instrucao(
+                f'{OPERACOES[operacao].rotulo}: escolha a origem e os parâmetros e clique em Preview.')
         return (operacao, _classes_barra(operacao), painel(aba_ativa, operacao, contexto),
                 contexto, feedback, figura)
 
@@ -339,12 +349,18 @@ def registrar_callbacks_nova_amostragem(app, estado):
         arquivo = arquivo_da(aba_ativa)
         if arquivo is None or operacao not in OPERACOES:
             raise PreventUpdate
-        canal_y, eixo_origem, pai = origem_efetiva(arquivo, _eixo_x(estado, arquivo), contexto)
-        if canal_y is None:
-            return no_update, no_update, Feedback.aviso('Escolha a origem dos dados clicando na árvore.')
-
         parametros = _parametros_do_painel(ctx.states_list[0])
         faltando = _faltando(operacao, parametros)
+        if varias_origens(operacao):
+            origens = origens_validas(arquivo, contexto)
+            if len(origens) < 2:
+                return no_update, no_update, Feedback.aviso('Escolha pelo menos 2 curvas clicando na árvore.')
+            parametros['origens'] = origens
+            canal_y, eixo_origem, pai = None, _eixo_x(estado, arquivo), None
+        else:
+            canal_y, eixo_origem, pai = origem_efetiva(arquivo, _eixo_x(estado, arquivo), contexto)
+            if canal_y is None:
+                return no_update, no_update, Feedback.aviso('Escolha a origem dos dados clicando na árvore.')
         if faltando:
             return no_update, no_update, Feedback.aviso(f"Preencha: {', '.join(faltando)}.")
         try:
@@ -353,7 +369,10 @@ def registrar_callbacks_nova_amostragem(app, estado):
             # Nada mudou: o preview anterior (se havia) continua no gráfico.
             return no_update, no_update, Feedback.erro(f'Preview não gerado: {erro}')
 
-        nome = OPERACOES[operacao].rotulo + ' ' + arquivo.rotulo_origem(canal_y, pai)
+        if varias_origens(operacao):
+            nome = arquivo.nome_media(operacao, parametros['origens'])
+        else:
+            nome = OPERACOES[operacao].rotulo + ' ' + arquivo.rotulo_origem(canal_y, pai)
         feedback = Feedback.sucesso(f'Preview de {nome}: {len(preview.serie)} pontos no gráfico.')
         return redesenhar(aba_ativa), renderizar_resultado_amostragem(preview), feedback
 
@@ -395,11 +414,21 @@ def registrar_callbacks_nova_amostragem(app, estado):
         if contexto['recalculando'] and contexto['recalculando'] in arquivo.arvore:
             return resultado_recalculo(arquivo, aba_ativa, contexto['recalculando'], parametros, operacao)
 
-        canal_y, eixo_origem, pai = origem_efetiva(arquivo, _eixo_x(estado, arquivo), contexto)
-        if canal_y is None:
-            return (no_update, no_update, no_update, BARRA_SEM_MUDANCA,
-                    Feedback.aviso('Escolha a origem dos dados clicando na árvore.'), no_update)
-        ultimos = {**(contexto['ultimos'] or {}), operacao: parametros}
+        if varias_origens(operacao):
+            origens = origens_validas(arquivo, contexto)
+            if len(origens) < 2:
+                return (no_update, no_update, no_update, BARRA_SEM_MUDANCA,
+                        Feedback.aviso('Escolha pelo menos 2 curvas clicando na árvore.'), no_update)
+            eixo_origem = _eixo_x(estado, arquivo)
+            canal_y, pai = arquivo.origem_principal(origens)
+            ultimos = {**(contexto['ultimos'] or {}), operacao: dict(parametros)}
+            parametros['origens'] = origens
+        else:
+            canal_y, eixo_origem, pai = origem_efetiva(arquivo, _eixo_x(estado, arquivo), contexto)
+            if canal_y is None:
+                return (no_update, no_update, no_update, BARRA_SEM_MUDANCA,
+                        Feedback.aviso('Escolha a origem dos dados clicando na árvore.'), no_update)
+            ultimos = {**(contexto['ultimos'] or {}), operacao: parametros}
 
         def selecionar(no):
             return {**CONTEXTO_VAZIO, 'canal_y': no.canal_raiz, 'pai': no.id, 'selecionado': no.id,
@@ -462,10 +491,12 @@ def registrar_callbacks_nova_amostragem(app, estado):
                         Feedback.aviso(pendencia.mensagem), figura)
             no = arquivo.arvore.no(pendencia.id)
             if no.operacao in OPERACOES:
-                # Pra refazer a análise, a origem é a de ONDE ela saiu (o pai dela).
+                # Pra refazer a análise, a origem é a de ONDE ela saiu (o pai
+                # dela — ou, na média entre curvas, as curvas dela).
                 operacao = no.operacao
                 contexto = {**CONTEXTO_VAZIO, 'canal_y': no.canal_raiz, 'pai': no.pai, 'selecionado': no.id,
-                            'recalculando': no.id, 'motivo': pendencia.mensagem}
+                            'recalculando': no.id, 'motivo': pendencia.mensagem,
+                            'origens': list(no.parametros.get('origens') or [])}
             else:
                 operacao = operacao_atual
                 contexto = {**CONTEXTO_VAZIO, 'canal_y': no.canal_raiz, 'pai': no.id, 'selecionado': no.id,
@@ -526,7 +557,29 @@ def registrar_callbacks_nova_amostragem(app, estado):
             arquivo.renomear_derivado(id_no, novo)
             return Feedback.sucesso(f"'{antigo}' agora se chama '{novo}'."), redesenhar(aba_ativa)
 
-        if tipo == 'amostragem-raiz':
+        if tipo in ('amostragem-raiz', 'amostragem-no') and varias_origens(operacao):
+            # Operação de várias origens: o clique põe/tira a curva da lista.
+            item = ['canal', gatilho['canal']] if tipo == 'amostragem-raiz' else ['no', gatilho['id']]
+            if item[0] == 'no' and item[1] not in arquivo.arvore:
+                raise PreventUpdate
+            origens = origens_validas(arquivo, contexto)
+            if item in origens:
+                origens.remove(item)
+            elif item[0] == 'no' and not arquivo.derivado_compativel_com_x(item[1], _eixo_x(estado, arquivo)):
+                no = arquivo.arvore.no(item[1])
+                return (no_update, no_update, no_update, BARRA_SEM_MUDANCA,
+                        Feedback.aviso(f"'{no.nome}' foi calculada com X = '{arquivo.rotulo(no.eixo_x)}': "
+                                       'não entra numa média com o X do gráfico.'), no_update)
+            else:
+                origens.append(item)
+            contexto = {**contexto, 'origens': origens, 'recalculando': None}
+            nomes = arquivo.rotulos_das_origens(origens)
+            feedback = Feedback.instrucao(
+                f"Curvas da média: {', '.join(nomes)}." + ('' if len(nomes) >= 2 else ' Escolha pelo menos 2.')
+                if nomes else 'Nenhuma curva escolhida: clique nas curvas na árvore.')
+            figura = tirar_preview(aba_ativa)
+
+        elif tipo == 'amostragem-raiz':
             contexto = {**CONTEXTO_VAZIO, 'canal_y': gatilho['canal'], 'detalhes': contexto['detalhes']}
             feedback = Feedback.instrucao(f"Origem: canal '{arquivo.rotulo(gatilho['canal'])}'.")
 
