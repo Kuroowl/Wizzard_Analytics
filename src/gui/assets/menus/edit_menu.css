@@ -2248,3 +2248,81 @@
 }
 
 .fundir-ajuda .fundir-resumo-linha { color: var(--cor-texto-mudo); }
+
+/* Merge — X comum: concatenar × sincronizar, grade e estatística por arquivo. */
+.fundir-modo-x label {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--cor-texto-escuro);
+  margin-bottom: 4px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.fundir-sinc {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--cor-borda);
+}
+
+.fundir-base-dropdown { font-size: 12px; }
+
+.fundir-grade {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+
+.fundir-botao-sec {
+  margin: 8px 0 6px 0;
+  padding: 5px 10px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 4px;
+  background: #fff;
+  font-family: var(--fonte-ui);
+  font-size: 12px;
+  color: var(--cor-texto-escuro);
+  cursor: pointer;
+}
+
+.fundir-botao-sec:hover { border-color: var(--cor-accent); }
+
+.fundir-ajuda-sinc { color: var(--cor-texto-mudo); font-size: 11px; }
+
+.fundir-estatisticas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.fundir-est {
+  padding: 6px 8px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.fundir-est-nome {
+  font-family: var(--fonte-ui);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cor-texto-escuro);
+}
+
+.fundir-est-base {
+  font-size: 11px;
+  color: var(--cor-accent);
+  font-weight: 600;
+}
+
+.fundir-est-linha {
+  font-family: var(--fonte-dado);
+  font-size: 11px;
+  color: var(--cor-texto-mudo);
+  margin-top: 2px;
+}
+
+.fundir-est-linha.extrapolado { color: #9A6B00; }

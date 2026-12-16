@@ -33,6 +33,7 @@ from src.core.arquivo import (
     EIXO_COMUM, ORIGEM_ANALISE, ORIGEM_EIXO, ORIGEM_EIXO_COMUM, ORIGEM_SIGMA, Arquivo, StatusCanal,
 )
 from src.core.bloco import Bloco
+from src.core.operations import sincronia as sinc
 from src.core.rotulos import sanitizar_rotulo_para_nome_coluna
 
 
@@ -124,6 +125,39 @@ class _Item:
 
 
 @dataclass
+class _BlocoPlano:
+    nome: str
+    origem: str           # arquivo de origem
+    idx: list             # índices dos itens (o X incluído)
+    ix: int               # índice do item X
+    analise: bool         # análise importada (fechada: vai como está)
+
+
+@dataclass
+class Sincronia:
+    """
+    X comum SINCRONIZADO (em vez de cada arquivo com o seu X): os arquivos
+    são deslocados para começar junto com o 'base' e reamostrados numa
+    grade só — ver src/core/operations/sincronia.py. t_inicial, delta e
+    n_pontos None = os do base.
+    """
+    base: str
+    t_inicial: float | None = None
+    delta: float | None = None
+    n_pontos: int | None = None
+
+
+@dataclass
+class EstatisticaArquivo:
+    """O que o painel mostra de cada arquivo ao sincronizar."""
+    arquivo: str
+    resumo: object                     # sinc.ResumoX do X do arquivo
+    deslocamento: float | None = None  # quanto o X foi deslocado (com sincronia)
+    interpolados: int | None = None
+    extrapolados: int | None = None
+
+
+@dataclass
 class PlanoFusao:
     """
     O arquivo fundido antes de existir: os itens com os rótulos finais, os
@@ -131,10 +165,43 @@ class PlanoFusao:
     refaz isto a cada clique). 'fundir' executa o plano.
     """
     itens: list
-    blocos: list          # (nome do bloco, arquivo de origem, índices dos itens, índice do X)
+    blocos: list          # [_BlocoPlano]
     avisos: list
     rotulos_x: list
     arquivos: list        # nomes dos arquivos de origem, na ordem
+
+    def arquivos_com_dados(self) -> list:
+        """Arquivos com colunas da tabela (as análises importadas não entram na sincronia)."""
+        return list(dict.fromkeys(b.origem for b in self.blocos if not b.analise))
+
+    def x_do_arquivo(self, arquivo: str):
+        bloco = next(b for b in self.blocos if b.origem == arquivo and not b.analise)
+        return self.itens[bloco.ix].ler()
+
+    def grade(self, sincronia: Sincronia):
+        """Os instantes da grade comum. ValueError se o base ou os parâmetros não servem."""
+        if sincronia.base not in self.arquivos_com_dados():
+            raise ValueError('escolha o arquivo base entre os que têm dados destacados.')
+        return sinc.montar_grade(self.x_do_arquivo(sincronia.base), sincronia.t_inicial,
+                                 sincronia.delta, sincronia.n_pontos)
+
+    def estatisticas(self, sincronia: Sincronia | None = None) -> list:
+        """
+        Uma EstatisticaArquivo por arquivo com dados: n, Δt, início e fim do
+        X dele; com sincronia, também o deslocamento e quantos pontos da
+        grade são interpolados/extrapolados nele.
+        """
+        estatisticas = [EstatisticaArquivo(a, sinc.resumo_x(self.x_do_arquivo(a)))
+                        for a in self.arquivos_com_dados()]
+        if sincronia is None:
+            return estatisticas
+        grade = self.grade(sincronia)
+        inicio_base = sinc.resumo_x(self.x_do_arquivo(sincronia.base)).inicio
+        for est in estatisticas:
+            est.deslocamento = inicio_base - est.resumo.inicio
+            x = self.x_do_arquivo(est.arquivo) + est.deslocamento
+            est.interpolados, est.extrapolados = sinc.contagem(x, grade)
+        return estatisticas
 
     def grupos(self) -> list:
         """
@@ -192,7 +259,7 @@ def planejar_fusao(escolhas: list) -> PlanoFusao:
                                      formula=formula, ler=lambda t=tabela, c=coluna: t[c].to_numpy(copy=True),
                                      prefs=arq.preferencias.por_canal.get(coluna),
                                      arquivo=arq.nome, ref=('coluna', coluna)))
-            blocos_brutos.append((fonte, arq.nome, idx, ix))
+            blocos_brutos.append(_BlocoPlano(fonte, arq.nome, idx, ix, analise=False))
 
         # Um bloco por análise: x′, y′ (e σ).
         for nome_analise in escolha.analises:
@@ -215,19 +282,26 @@ def planejar_fusao(escolhas: list) -> PlanoFusao:
                 idx.append(novo_item(bloco=b, rotulo=f'σ {canal.rotulo}', fonte=fonte, origem=ORIGEM_SIGMA,
                                      status=StatusCanal.OCULTO, papel='sigma', sigma_de=iy, arquivo=arq.nome,
                                      ler=lambda s=serie: np.array(s.sigma, dtype=float)))
-            blocos_brutos.append((canal.rotulo, arq.nome, idx, ix))
+            blocos_brutos.append(_BlocoPlano(canal.rotulo, arq.nome, idx, ix, analise=True))
 
     _resolver_rotulos(itens)
     return PlanoFusao(itens=itens, blocos=blocos_brutos, avisos=avisos, rotulos_x=rotulos_x,
                       arquivos=list(dict.fromkeys(e.arquivo.nome for e in escolhas)))
 
 
-def fundir(nome: str, escolhas: list, rotulo_eixo: str | None = None) -> Arquivo:
+def fundir(nome: str, escolhas: list, rotulo_eixo: str | None = None,
+           sincronia: Sincronia | None = None) -> Arquivo:
     """
     Arquivo novo 'nome' com o que foi escolhido em cada arquivo. Precisa de
     itens de pelo menos 2 arquivos. 'rotulo_eixo' é o nome do X comum (sem
     ele, o rótulo do X do primeiro arquivo). ValueError com mensagem para o
     usuário se alguma escolha não fecha.
+
+    Sem 'sincronia' (concatenar): cada arquivo leva o seu X sem mudar
+    nenhum valor (uma tabela por arquivo). Com 'sincronia': as colunas de
+    todos os arquivos vão para UMA tabela, no X da grade comum (deslocadas
+    para começar junto com o base e reamostradas). As análises importadas
+    vão sempre como estão.
     """
     nome = (nome or '').strip()
     if not nome:
@@ -249,19 +323,25 @@ def fundir(nome: str, escolhas: list, rotulo_eixo: str | None = None) -> Arquivo
         nomes.append(nome_interno)
 
     blocos = []
-    for nome_bloco, origem, idx, ix in blocos_brutos:
-        df = pd.DataFrame({nomes[i]: itens[i].ler() for i in idx})
-        analise = any(itens[i].origem == ORIGEM_ANALISE for i in idx)
-        blocos.append(Bloco.de_tabela(nome_bloco, df, origem=origem, eixo_x=nomes[ix], analise=analise))
+    if sincronia is not None:
+        blocos.append(_bloco_sincronizado(plano, sincronia, nomes, avisos))
+    for b in blocos_brutos:
+        if sincronia is not None and not b.analise:
+            continue              # já está na tabela sincronizada
+        df = pd.DataFrame({nomes[i]: itens[i].ler() for i in b.idx})
+        blocos.append(Bloco.de_tabela(b.nome, df, origem=b.origem, eixo_x=nomes[b.ix], analise=b.analise))
 
     fundido = Arquivo(
         nome=nome, blocos=blocos, avisos=avisos,
         info={'fundido_de': plano.arquivos, 'encoding': 'fundido',
-              'n_linhas': sum(len(b) for b in blocos), 'n_colunas': len(itens)},
+              'n_linhas': sum(len(b) for b in blocos), 'n_colunas': sum(len(b.colunas) for b in blocos)},
         eixo_comum=(rotulo_eixo or '').strip() or rotulos_x[0],
     )
     for item, nome_interno in zip(itens, nomes):
-        canal = fundido.canais[nome_interno]
+        canal = fundido.canais.get(nome_interno)
+        if canal is None:
+            continue              # X de um arquivo que foi sincronizado (substituído pela grade)
+        canal.arquivo_origem = item.arquivo
         canal.rotulo = item.rotulo
         canal.origem = item.origem
         canal.status = item.status
@@ -276,6 +356,38 @@ def fundir(nome: str, escolhas: list, rotulo_eixo: str | None = None) -> Arquivo
     fundido.mover_para_eixo_x(EIXO_COMUM)
     fundido.invalidar_grafico()
     return fundido
+
+
+def _bloco_sincronizado(plano: PlanoFusao, sincronia: Sincronia, nomes: list, avisos: list) -> Bloco:
+    """
+    A tabela única do X sincronizado: a grade (no lugar do X do base) e as
+    colunas de todos os arquivos, deslocadas para começar junto com o base
+    e reamostradas na grade.
+    """
+    grade = plano.grade(sincronia)
+    inicio_base = sinc.resumo_x(plano.x_do_arquivo(sincronia.base)).inicio
+    base = next(b for b in plano.blocos if b.origem == sincronia.base and not b.analise)
+    colunas = {nomes[base.ix]: grade}
+    for b in plano.blocos:
+        if b.analise:
+            continue
+        x = plano.itens[b.ix].ler()
+        x = x + (inicio_base - sinc.resumo_x(x).inicio)
+        extrapolados = 0
+        for i in b.idx:
+            if i == b.ix:
+                continue
+            try:
+                colunas[nomes[i]], _, extrapolados = sinc.reamostrar(x, plano.itens[i].ler(), grade)
+            except ValueError as erro:
+                raise ValueError(f"'{plano.itens[i].rotulo}' ({b.origem}): {erro.args[0]}") from None
+        if extrapolados:
+            avisos.append(f"{extrapolados} ponto(s) de '{b.origem}' foram extrapolados (fora do trecho dele, "
+                          f"pela tendência linear dos últimos {sinc.N_TENDENCIA} pontos).")
+    if any(b.analise for b in plano.blocos):
+        avisos.append('As análises importadas vão como estão: não são deslocadas nem reamostradas.')
+    return Bloco.de_tabela(f'sincronizado (base: {sincronia.base})', pd.DataFrame(colunas),
+                           origem=sincronia.base, eixo_x=nomes[base.ix])
 
 
 def _resolver_rotulos(itens: list) -> None:

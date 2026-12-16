@@ -20,9 +20,15 @@ As regras (nomes finais, o que pode e o que não pode) são do core
 from dash import dcc, html
 
 from src.core.arquivo import ORIGEM_ANALISE
-from src.core.fusao import EscolhaFusao, planejar_fusao
+import math
+
+from src.core.fusao import EscolhaFusao, Sincronia, planejar_fusao
+from src.core.operations import sincronia as sinc
 
 NOME_PADRAO = 'fundido'
+MODO_CONCATENAR = 'concatenar'
+MODO_SINCRONIZAR = 'sincronizar'
+X_DE_TIME_STAMP = 'Tempo_decorrido_s'     # criado na leitura a partir de Data/Hora (extractor)
 
 
 # ============================================================================
@@ -89,11 +95,57 @@ def analise_compativel(arquivo, nome_analise, eixo_x) -> bool:
     return eixo_x is None or arquivo.canal_derivado(nome_analise).eixo_x == eixo_x
 
 
+def arquivos_com_time_stamp(estado, selecao) -> list:
+    """Arquivos com dados destacados cujo X é o tempo criado do time stamp (Data/Hora)."""
+    return [nome for nome, item in selecao.items()
+            if nome in estado.arquivos and item['colunas'] and item['eixo_x'] == X_DE_TIME_STAMP]
+
+
+# ============================================================================
+# Sincronia (X comum sincronizado) — valores dos campos do painel
+# ============================================================================
+
+def _numero(valor):
+    try:
+        numero = float(valor)
+    except (TypeError, ValueError):
+        return None
+    return numero if math.isfinite(numero) else None
+
+
+def sincronia_do_painel(sinc_painel):
+    """
+    {'modo', 'base', 't0', 'dt', 'n'} (os campos do painel) -> Sincronia,
+    ou None no modo concatenar. Campo vazio = o valor do base.
+    """
+    sinc_painel = sinc_painel or {}
+    if sinc_painel.get('modo') != MODO_SINCRONIZAR:
+        return None
+    return Sincronia(base=sinc_painel.get('base') or '', t_inicial=_numero(sinc_painel.get('t0')),
+                     delta=_numero(sinc_painel.get('dt')), n_pontos=_numero(sinc_painel.get('n')))
+
+
+def grade_do_base(plano, base):
+    """(t0, Δt, n) da grade padrão do arquivo base, ou None se não dá."""
+    if plano is None or base not in plano.arquivos_com_dados():
+        return None
+    try:
+        return sinc.grade_padrao(plano.x_do_arquivo(base))
+    except ValueError:
+        return None
+
+
+def formatar(valor) -> str:
+    if valor is None or (isinstance(valor, float) and not math.isfinite(valor)):
+        return '—'
+    return f'{valor:.6g}'
+
+
 # ============================================================================
 # Situação do merge (pronto ou o que falta)
 # ============================================================================
 
-def situacao(estado, selecao, nome, rotulo_eixo):
+def situacao(estado, selecao, nome, rotulo_eixo, sinc_painel=None):
     """
     (plano | None, problema | None, rótulo do X comum). 'problema' é a frase
     que explica por que o botão Merge está desligado.
@@ -105,6 +157,7 @@ def situacao(estado, selecao, nome, rotulo_eixo):
         return None, erro.args[0] if erro.args else str(erro), (rotulo_eixo or '').strip()
     eixo = (rotulo_eixo or '').strip() or (plano.rotulos_x[0] if plano.rotulos_x else '')
     nome = (nome or '').strip()
+    sincronia = sincronia_do_painel(sinc_painel)
     if len(plano.arquivos) < 2:
         problema = 'Destaque dados de pelo menos 2 arquivos.'
     elif not nome:
@@ -113,6 +166,11 @@ def situacao(estado, selecao, nome, rotulo_eixo):
         problema = f"Já existe uma aba chamada '{nome}'."
     else:
         problema = None
+    if problema is None and sincronia is not None:
+        try:
+            plano.estatisticas(sincronia)          # valida o base e a grade
+        except ValueError as erro:
+            problema = f'Sincronizar: {erro.args[0]}'
     return plano, problema, eixo
 
 
@@ -176,12 +234,14 @@ def renderizar_colunas_fundir(estado, selecao):
             if nome in selecao]
 
 
-def renderizar_previa_fundir(estado, selecao, nome, rotulo_eixo):
+def renderizar_previa_fundir(estado, selecao, nome, rotulo_eixo, sinc_painel=None):
     """Conteúdo de '#fundir-previa-lista': o arquivo novo como vai ficar."""
-    plano, problema, eixo = situacao(estado, selecao, nome, rotulo_eixo)
+    plano, problema, eixo = situacao(estado, selecao, nome, rotulo_eixo, sinc_painel)
+    sincronia = sincronia_do_painel(sinc_painel)
+    modo = f' · sincronizado (base: {sincronia.base})' if sincronia and sincronia.base else ''
     cabecalho = html.Div(className='fundir-previa-cabecalho', children=[
         html.Div((nome or '').strip() or '(sem nome)', className='fundir-previa-nome'),
-        html.Div(f'X comum: {eixo}' if eixo else 'X comum: —', className='fundir-previa-x'),
+        html.Div((f'X comum: {eixo}' if eixo else 'X comum: —') + modo, className='fundir-previa-x'),
     ])
     if plano is None or not plano.itens:
         corpo = [html.Div('Clique nos dados e análises dos arquivos ao lado para trazê-los para cá.',
@@ -207,19 +267,35 @@ def renderizar_previa_fundir(estado, selecao, nome, rotulo_eixo):
 # Painel direito
 # ============================================================================
 
-def renderizar_resumo_fundir(estado, selecao, nome, rotulo_eixo):
+def renderizar_resumo_fundir(estado, selecao, nome, rotulo_eixo, sinc_painel=None):
     """Conteúdo de '#fundir-resumo': o que vai ser criado, avisos e o que falta."""
-    plano, problema, eixo = situacao(estado, selecao, nome, rotulo_eixo)
+    plano, problema, eixo = situacao(estado, selecao, nome, rotulo_eixo, sinc_painel)
+    sincronia = sincronia_do_painel(sinc_painel)
     linhas = []
     if plano is not None and plano.itens:
         n_itens = sum(len(itens) for _, itens in plano.grupos())
         linhas.append(html.Div(
             f"{len(plano.arquivos)} arquivo{'s' if len(plano.arquivos) != 1 else ''}, "
             f"{n_itens} ite{'ns' if n_itens != 1 else 'm'}.", className='fundir-resumo-linha'))
-        linhas.append(html.Div(f"X comum: '{eixo}' (o X de cada arquivo, sem mudar nenhum valor).",
-                               className='fundir-resumo-linha'))
+        if sincronia is None:
+            linhas.append(html.Div(f"X comum: '{eixo}' (o X de cada arquivo, sem mudar nenhum valor).",
+                                   className='fundir-resumo-linha'))
+        else:
+            linhas.append(html.Div(
+                f"X comum: '{eixo}', sincronizado na grade de '{sincronia.base}': uma tabela só, "
+                'com os dados deslocados e reamostrados.', className='fundir-resumo-linha'))
+            if any(b.analise for b in plano.blocos):
+                linhas.append(html.Div('As análises importadas vão como estão (não são deslocadas nem '
+                                       'reamostradas).', className='fundir-resumo-linha'))
         for aviso in plano.avisos:
             linhas.append(html.Div(f'⚠ {aviso}', className='fundir-resumo-aviso'))
+        for nome_arquivo, item in selecao.items():
+            arquivo = estado.arquivos.get(nome_arquivo)
+            if arquivo is not None and item['colunas'] and item['eixo_x'] != X_DE_TIME_STAMP \
+                    and X_DE_TIME_STAMP in candidatos_x(arquivo):
+                linhas.append(html.Div(
+                    f"⚠ '{nome_arquivo}' tem o tempo do time stamp ('{arquivo.rotulo(X_DE_TIME_STAMP)}'), "
+                    f"mas o X escolhido é '{arquivo.rotulo(item['eixo_x'])}'.", className='fundir-resumo-aviso'))
     if problema:
         linhas.append(html.Div(problema, className='fundir-resumo-problema'))
     else:
@@ -227,9 +303,52 @@ def renderizar_resumo_fundir(estado, selecao, nome, rotulo_eixo):
     return linhas
 
 
-def merge_desligado(estado, selecao, nome, rotulo_eixo) -> bool:
-    plano, problema, _ = situacao(estado, selecao, nome, rotulo_eixo)
+def merge_desligado(estado, selecao, nome, rotulo_eixo, sinc_painel=None) -> bool:
+    plano, problema, _ = situacao(estado, selecao, nome, rotulo_eixo, sinc_painel)
     return plano is None or problema is not None
+
+
+def renderizar_estatisticas_fundir(estado, selecao, sinc_painel=None):
+    """
+    Conteúdo de '#fundir-estatisticas': o X de cada arquivo com dados (nº de
+    pontos, Δt, início e fim) e, sincronizando, o deslocamento e quantos
+    pontos da grade são interpolados/extrapolados em cada um.
+    """
+    escolhas = [e for e in escolhas_da_selecao(estado, selecao) if not e.vazia]
+    try:
+        plano = planejar_fusao(escolhas)
+    except (ValueError, KeyError):
+        return []
+    if not plano.arquivos_com_dados():
+        return html.Div('Destaque dados para ver o X de cada arquivo.', className='fundir-vazio')
+    sincronia = sincronia_do_painel(sinc_painel)
+    erro = None
+    try:
+        estatisticas = plano.estatisticas(sincronia)
+    except ValueError as e:
+        estatisticas, erro = plano.estatisticas(), e.args[0]
+        sincronia = None
+    cartoes = []
+    for est in estatisticas:
+        r = est.resumo
+        linhas = [
+            html.Div([html.Span(est.arquivo, className='fundir-est-nome'),
+                      html.Span(' (base)' if sincronia and est.arquivo == sincronia.base else '',
+                                className='fundir-est-base')]),
+            html.Div(f'{r.n} pontos · Δt {formatar(r.delta)} · {formatar(r.inicio)} → {formatar(r.fim)}',
+                     className='fundir-est-linha'),
+        ]
+        if sincronia is not None:
+            deslocado = f'deslocado {est.deslocamento:+.6g}' if est.deslocamento else 'sem deslocamento'
+            partes = [deslocado, f'{est.interpolados} interpolados']
+            if est.extrapolados:
+                partes.append(f'{est.extrapolados} extrapolados')
+            linhas.append(html.Div(' · '.join(partes),
+                                   className='fundir-est-linha' + (' extrapolado' if est.extrapolados else '')))
+        cartoes.append(html.Div(linhas, className='fundir-est'))
+    if erro:
+        cartoes.append(html.Div(f'Sincronizar: {erro}', className='fundir-resumo-problema'))
+    return cartoes
 
 
 def renderizar_area_fundir():
@@ -258,13 +377,45 @@ def renderizar_painel_fundir():
                       placeholder='o X do 1º arquivo', className='fundir-campo'),
         ]),
         html.Div(className='calculadora-grupo', children=[
+            html.Div('X comum', className='calculadora-grupo-titulo'),
+            dcc.RadioItems(
+                id='fundir-modo-x', value=MODO_CONCATENAR, className='fundir-modo-x',
+                options=[
+                    {'label': 'Concatenar: cada arquivo com o seu X, sem mudar nenhum valor',
+                     'value': MODO_CONCATENAR},
+                    {'label': 'Sincronizar: todos numa grade comum (interpolando)', 'value': MODO_SINCRONIZAR},
+                ],
+            ),
+            html.Div(id='fundir-sinc', className='fundir-sinc', style={'display': 'none'}, children=[
+                html.Label('Arquivo base', className='fundir-campo-rotulo'),
+                dcc.Dropdown(id='fundir-base', options=[], value=None, clearable=False, searchable=False,
+                             placeholder='escolha o arquivo base', className='fundir-base-dropdown'),
+                html.Div(className='fundir-grade', children=[
+                    html.Div([html.Label('t inicial', className='fundir-campo-rotulo'),
+                              dcc.Input(id='fundir-t0', type='number', debounce=True, className='fundir-campo')]),
+                    html.Div([html.Label('Δt', className='fundir-campo-rotulo'),
+                              dcc.Input(id='fundir-dt', type='number', debounce=True, className='fundir-campo')]),
+                    html.Div([html.Label('nº de pontos', className='fundir-campo-rotulo'),
+                              dcc.Input(id='fundir-n', type='number', debounce=True, className='fundir-campo')]),
+                ]),
+                html.Button('Voltar à grade do base', id='fundir-grade-padrao', className='fundir-botao-sec',
+                            n_clicks=0),
+                html.Div('Cada arquivo é deslocado para começar junto com o base e reamostrado na grade: '
+                         'interpolado no trecho dele, extrapolado fora (tendência linear dos últimos '
+                         f'{sinc.N_TENDENCIA} pontos).', className='fundir-resumo-linha fundir-ajuda-sinc'),
+            ]),
+            html.Div(id='fundir-estatisticas', className='fundir-estatisticas'),
+        ]),
+        html.Div(className='calculadora-grupo', children=[
             html.Div('Resumo', className='calculadora-grupo-titulo'),
             html.Div(id='fundir-resumo'),
         ]),
         html.Div(className='calculadora-grupo fundir-ajuda', children=[
             html.Div('Como funciona', className='calculadora-grupo-titulo'),
-            html.Div('Cada arquivo leva os seus dados e o seu X sem mudar nenhum valor: '
+            html.Div('Concatenar: cada arquivo leva os seus dados e o seu X sem mudar nenhum valor; '
                      'o X comum vai do menor ao maior valor de todos.', className='fundir-resumo-linha'),
+            html.Div('Sincronizar: tudo numa tabela só, no X da grade — dá para fazer contas entre '
+                     'arquivos (A − B) na Nova Análise.', className='fundir-resumo-linha'),
             html.Div('O arquivo novo é uma cópia: mexer nos originais depois não muda ele.',
                      className='fundir-resumo-linha'),
         ]),

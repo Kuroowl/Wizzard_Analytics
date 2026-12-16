@@ -343,3 +343,84 @@ class TestCorteNoFundido(unittest.TestCase):
         relatorio = self.d.recalcular_derivado(no.id)
         self.assertEqual(relatorio.pendencias, [])
         self.assertTrue(((no.serie.x >= 10) & (no.serie.x <= 20)).all())
+
+
+class TestSincronia(unittest.TestCase):
+    """5.6: X comum sincronizado (src/core/operations/sincronia.py e fundir(sincronia=...))."""
+
+    def test_desenho_do_usuario(self):
+        from src.core.operations import sincronia as sinc
+        base, b, c = np.arange(1, 8.0), np.arange(2, 13, 2.0), np.array([0, 3.0])
+        grade = sinc.montar_grade(base)
+        np.testing.assert_allclose(grade, base)                     # 7 marcações, as do base
+        for x, interp, extrap in ((base, 0, 0), (b - 1, 3, 0), (c + 1, 2, 3)):
+            valores, i, e = sinc.reamostrar(x, 2 * x + 1, grade)
+            np.testing.assert_allclose(valores, 2 * grade + 1)        # reta: interpola e extrapola exato
+            self.assertEqual((i, e), (interp, extrap))
+            self.assertEqual(sinc.contagem(x, grade), (interp, extrap))
+
+    def test_grade_ajustada_e_recusas(self):
+        from src.core.operations import sincronia as sinc
+        base = np.array([0.0, 1.0, 2.0, 3.0])
+        self.assertEqual(sinc.grade_padrao(base), (0.0, 1.0, 4))
+        np.testing.assert_allclose(sinc.montar_grade(base, delta=0.5, n=3), [0, 0.5, 1])
+        for kw, msg in (({'delta': 0}, 'Δt'), ({'n': 1}, '2 pontos'), ({'n': 10 ** 7}, 'no máximo'),
+                        ({'n': 2.5}, 'inteiro')):
+            with self.assertRaisesRegex(ValueError, msg):
+                sinc.montar_grade(base, **kw)
+        with self.assertRaisesRegex(ValueError, '2 pontos'):
+            sinc.reamostrar([1.0], [2.0], base)
+
+    def test_extrapola_pela_tendencia_dos_ultimos_pontos(self):
+        from src.core.operations import sincronia as sinc
+        x = np.arange(10.0)
+        y = np.where(x < 5, 0.0, x - 5)                             # plano, depois sobe com inclinação 1
+        valores, _, e = sinc.reamostrar(x, y, [12.0, -2.0])
+        self.assertEqual(e, 2)
+        self.assertAlmostEqual(valores[0], 7.0)                     # segue a subida dos últimos 5
+        self.assertAlmostEqual(valores[1], 0.0)                     # segue o plano dos primeiros 5
+
+    def setUp(self):
+        self.a = ensaio('a.csv', 11, 0, 10)            # t = 0..10, Δt 1
+        self.b = ensaio('b.csv', 6, 100, 105)          # t = 100..105, Δt 1 (começa bem depois, mais curto)
+        self.mm = com_media_movel(self.a)
+
+    def test_fundir_sincronizado(self):
+        from src.core.fusao import Sincronia
+        d = fundir('D', [EscolhaFusao(self.a, colunas=['p', 'temp'], analises=[self.mm.nome]),
+                         EscolhaFusao(self.b, colunas=['p'])], sincronia=Sincronia(base='a.csv'))
+        tabela, analise = d.blocos
+        self.assertFalse(tabela.analise)
+        self.assertTrue(analise.analise)
+        self.assertEqual(len(tabela), 11)                            # a grade = os 11 instantes de a.csv
+        np.testing.assert_allclose(tabela.df_editado[tabela.eixo_x], np.arange(11.0))
+        p_b = next(c for c in tabela.colunas if d.rotulo(c) == 'p (b)')
+        # b.csv deslocado para começar em 0: p(b) no instante 2 é o 3º ponto de b
+        self.assertAlmostEqual(tabela.df_editado[p_b].iloc[2], self.b.df_editado['p'].iloc[2])
+        # b vai só até 5 depois do deslocamento: os instantes 6..10 foram extrapolados
+        self.assertTrue(any("5 ponto(s) de 'b.csv' foram extrapolados" in a for a in d.avisos))
+        self.assertTrue(any('análises importadas vão como estão' in a for a in d.avisos))
+        np.testing.assert_allclose(analise.df_editado[analise.eixo_x], self.mm.serie.x)   # análise como está
+        # tudo na mesma tabela: a conta A − B funciona
+        from src.core.operations.calculadora import avaliar_calculo
+        p_a = next(c for c in tabela.colunas if d.rotulo(c) == 'p (a)')
+        r = avaliar_calculo(f"col['{p_a}']-col['{p_b}']", d, EstadoApp())
+        self.assertEqual(len(r.valores), 11)
+        self.assertEqual({d.canais[c].arquivo_origem for c in (p_a, p_b)}, {'a.csv', 'b.csv'})
+
+    def test_estatisticas_para_o_painel(self):
+        from src.core.fusao import Sincronia, planejar_fusao
+        plano = planejar_fusao([EscolhaFusao(self.a, colunas=['p']), EscolhaFusao(self.b, colunas=['p'])])
+        sem = plano.estatisticas()
+        self.assertEqual([(e.arquivo, e.resumo.n, e.resumo.delta) for e in sem], [('a.csv', 11, 1.0), ('b.csv', 6, 1.0)])
+        com = plano.estatisticas(Sincronia(base='b.csv'))
+        a, b = com
+        self.assertEqual((b.deslocamento, b.interpolados, b.extrapolados), (0.0, 0, 0))
+        self.assertEqual(a.deslocamento, 100.0)
+        self.assertEqual((a.interpolados, a.extrapolados), (0, 0))   # os instantes de b existem em a
+        a, b = plano.estatisticas(Sincronia(base='a.csv'))
+        self.assertEqual((b.interpolados, b.extrapolados), (0, 5))   # b só vai até 5 na grade 0..10
+        a, b = plano.estatisticas(Sincronia(base='a.csv', delta=0.5, n_pontos=21))
+        self.assertEqual((a.interpolados, a.extrapolados), (10, 0))  # grade de 0,5 em 0,5: metade nova
+        with self.assertRaisesRegex(ValueError, 'base'):
+            plano.grade(Sincronia(base='zzz.csv'))

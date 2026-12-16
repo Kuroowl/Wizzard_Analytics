@@ -470,3 +470,18 @@
   height: 8px;
   border-radius: 50%;
 }
+/* Pergunta do mago no Merge ('#toolbar-pergunta-fundir', layout.py): mesmo
+   visual do 'Confirmar seleção?', com botões de opção de texto (em vez de
+   ✓/✕ quadrados). */
+.toolbar-confirmacao-btn.opcao {
+  width: auto;
+  padding: 0 14px;
+  font-family: var(--fonte-ui);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.toolbar-confirmacao-btn.opcao:hover {
+  background: rgba(47, 165, 160, 0.25);
+  border-color: var(--cor-accent);
+}

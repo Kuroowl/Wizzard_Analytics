@@ -229,11 +229,12 @@ def renderizar_colunas_da_aba_ativa(estado, aba_ativa, canal_em_edicao=None):
     # Arquivo fundido: as colunas aparecem agrupadas pelo arquivo de onde
     # vieram (um subtítulo por origem; as análises importadas de um arquivo
     # ficam junto com as colunas dele).
-    if len(arquivo.blocos) > 1:
+    if arquivo.fundido:
         grupos = {}
         for coluna in visiveis:
             bloco = arquivo.bloco_da_coluna(coluna)
-            grupos.setdefault(bloco.origem or bloco.nome, []).append(coluna)
+            origem = arquivo.canais[coluna].arquivo_origem or bloco.origem or bloco.nome
+            grupos.setdefault(origem, []).append(coluna)
         lista_canais = []
         for origem, colunas in grupos.items():
             lista_canais.append(html.Div(origem, className='canais-grupo-origem', title=f'Veio de {origem}'))

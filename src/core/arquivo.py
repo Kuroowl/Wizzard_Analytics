@@ -85,6 +85,10 @@ class Canal:
     # Coluna (do mesmo bloco) com a incerteza de cada valor deste canal — num
     # arquivo fundido, o σ de uma média móvel importada. None = sem σ.
     coluna_sigma: str | None = None
+    # Num arquivo fundido: o arquivo de onde a coluna veio (a lista lateral
+    # agrupa por ele — numa tabela sincronizada, colunas de vários arquivos
+    # dividem a mesma tabela). None = arquivo comum.
+    arquivo_origem: str | None = None
     _historico_rotulos: list = field(default_factory=list, repr=False)
 
     @property

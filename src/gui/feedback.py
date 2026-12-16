@@ -63,6 +63,7 @@ ORIGENS_FEEDBACK = (
     'fundir-desligar',
     'fundir-selecao',
     'fundir-executar',
+    'fundir-pergunta',
 )
 
 TIPO_STORE_FEEDBACK = 'feedback'

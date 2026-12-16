@@ -96,6 +96,9 @@ def montar_layout(estado):
         # seleção sobrevive a sair e voltar ao modo. Ver src/callbacks/fusao.py.
         dcc.Store(id='modo-fundir-store', data=False),
         dcc.Store(id='fundir-selecao-store', data={}),
+        # Se a pergunta do mago sobre o time stamp (concatenar × sincronizar)
+        # já apareceu neste merge — ela aparece uma vez só.
+        dcc.Store(id='fundir-pergunta-store', data=False),
 
         # 'corte-selecao-store': None enquanto nenhuma seleção de corte
         # está em andamento; durante 'Aparar dados' (e, no futuro,
@@ -250,6 +253,30 @@ def montar_layout(estado):
                             html.Span('Confirmar seleção?', className='toolbar-confirmacao-texto'),
                             html.Button('✓', id='corte-confirmar', className='toolbar-confirmacao-btn confirmar', n_clicks=0, title='Confirmar'),
                             html.Button('✕', id='corte-cancelar', className='toolbar-confirmacao-btn cancelar', n_clicks=0, title='Cancelar'),
+                        ],
+                    ),
+                ],
+            ),
+
+            # Pergunta do mago no Merge (mesmo espaço e visual do 'Confirmar
+            # seleção?'): arquivos com time stamp — concatenar ou sincronizar
+            # os tempos? Ver responder_pergunta_tempo, src/callbacks/fusao.py.
+            html.Div(
+                id='toolbar-pergunta-fundir',
+                className='toolbar-confirmacao',
+                style={'display': 'none'},
+                children=[
+                    html.Div(
+                        className='toolbar-confirmacao-conteudo',
+                        children=[
+                            html.Span('🧙‍♂️', className='toolbar-confirmacao-mago'),
+                            html.Span('Arquivos com time stamp: como juntar os tempos?', className='toolbar-confirmacao-texto'),
+                            html.Button('Concatenar', id='fundir-resp-concatenar',
+                                        className='toolbar-confirmacao-btn opcao', n_clicks=0,
+                                        title='Cada arquivo leva o seu tempo, sem mudar nenhum valor'),
+                            html.Button('Sincronizar', id='fundir-resp-sincronizar',
+                                        className='toolbar-confirmacao-btn opcao confirmar', n_clicks=0,
+                                        title='Todos numa grade comum, a partir de um arquivo base'),
                         ],
                     ),
                 ],

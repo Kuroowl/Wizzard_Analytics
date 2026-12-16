@@ -131,9 +131,10 @@ def resolver_eixo_x(estado, arquivo):
     de dados (aparar/excluir, callbacks.py) — os três precisam
     concordar sobre qual é "o eixo X" deste arquivo.
     """
-    if len(arquivo.blocos) > 1:
-        # Arquivo fundido (várias tabelas): o X escolhido (normalmente o X
-        # comum, que não é uma coluna — cada curva usa o X da tabela dela).
+    if arquivo.fundido or len(arquivo.blocos) > 1:
+        # Arquivo fundido (uma tabela por arquivo, ou uma só se sincronizado):
+        # o X escolhido (normalmente o X comum, que não é uma coluna — cada
+        # curva usa o X da tabela dela).
         if arquivo.eixo_x_manual and (arquivo.eixo_x_manual == EIXO_COMUM
                                       or arquivo.tem_coluna(arquivo.eixo_x_manual)):
             return arquivo.eixo_x_manual
