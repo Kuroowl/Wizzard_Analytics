@@ -2174,7 +2174,7 @@
 /* ==========================================================================
    Modo Merge — painel direito (src/gui/fusao.py, renderizar_painel_fundir):
    nome do arquivo novo, X comum e resumo. Mesma camada das outras
-   ferramentas (cobre o painel inteiro), com o SVG apagado de fundo.
+   ferramentas (cobre o painel inteiro), com o SVG do Merge apagado de fundo.
    ========================================================================== */
 .area-modo-fundir-edicao {
   position: absolute;
@@ -2188,7 +2188,7 @@
   background-color: var(--cor-fundo-grafico);
   background-image:
     linear-gradient(rgba(253, 246, 227, 0.88), rgba(253, 246, 227, 0.88)),
-    url("../icones/graph.svg");
+    url("../icones/MergeData_icon.svg");
   background-repeat: no-repeat, no-repeat;
   background-position: center center, center center;
   background-size: cover, 40% auto;

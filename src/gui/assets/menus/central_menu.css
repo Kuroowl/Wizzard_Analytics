@@ -571,8 +571,8 @@
    Modo Merge (Fundir arquivos) — src/gui/fusao.py
    Cobre a área central inteira (o gráfico continua por baixo, intacto):
    colunas dos arquivos lado a lado (rolam na horizontal) e, fixa à direita,
-   a coluna da prévia com o botão Merge no pé. Fundo com o SVG apagado,
-   como a área do gráfico (provisório: graph.svg).
+   a coluna da prévia com o botão Merge no pé. Fundo com o SVG do Merge
+   (MergeData_icon.svg) apagado, como a área do gráfico.
    ========================================================================== */
 .area-modo-fundir {
   position: absolute;
@@ -588,7 +588,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background-image: url("../icones/graph.svg");
+  background-image: url("../icones/MergeData_icon.svg");
   background-repeat: no-repeat;
   background-position: center center;
   background-size: 40% auto;
