@@ -284,6 +284,20 @@ class ArvoreDerivados:
         self._nos: dict[str, NoDerivado] = {}
         self._proximo_id = 1
 
+    @property
+    def proximo_id(self) -> int:
+        """Número da próxima análise. Os já usados não voltam, nem depois de excluir."""
+        return self._proximo_id
+
+    @classmethod
+    def restaurar(cls, nos: list, proximo_id: int) -> 'ArvoreDerivados':
+        """A árvore salva (src/core/persistencia.py); 'nos' na ordem de criação."""
+        arvore = cls()
+        for no in nos:
+            arvore.adicionar(no)
+        arvore._proximo_id = proximo_id
+        return arvore
+
     def __len__(self):
         return len(self._nos)
 

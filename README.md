@@ -21,7 +21,7 @@ O **Wizard Analytics** é uma ferramenta em Python (Dash + Plotly) para extraç�
 Requer Python 3.10+.
 
 ```bash
-pip install dash pandas numpy plotly scipy
+pip install dash pandas numpy plotly scipy pyarrow
 python main.py
 ```
 
@@ -98,6 +98,7 @@ Wizzard_Analytics/
     │   ├── fusao.py               # Fundir arquivos: monta o arquivo novo (um bloco por origem, X comum, nomes)
     │   ├── derivados.py           # Nova Amostragem: Serie (x/y com tamanho próprio) e árvore de proveniência
     │   ├── extractor.py           # Leitura e limpeza de TXT/CSV
+    │   ├── persistencia.py        # Salvar um arquivo numa pasta e reabrir igual (JSON + Parquet)
     │   ├── rotulos.py             # Rótulo exibido -> nome interno de coluna
     │   ├── operations/
     │   │   ├── calculadora.py     # Avaliação de expressões da Nova Análise
@@ -196,4 +197,6 @@ Botões que nascem dentro de listas reconstruídas por callbacks (canais, abas, 
    * ✅ 5.9 Arquivo fundido: o X de cada arquivo de origem aparece na lista lateral (marcador x, no grupo do arquivo): dá para renomear e recalcular na Nova Análise (ex.: deslocar o tempo de um arquivo); não tem lixeira.
    * ✅ 5.10 Aviso do mago no Merge (time stamp): explica onde escolher e a diferença, em vez de perguntar; surge com a mesma barra de carga do Aparar/Excluir.
    * ✅ 5.11 Erros das análises liga/desliga: ícones σ (faixa) e EP (barras de erro padrão) na linha da análise, também nas análises importadas do fundido.
-6. ⏳ Revisar arquitetura: `allow_duplicate`, `EstadoApp`, renderização excessiva, cache do gráfico.
+6. ⏳ Projetos (branch `projetos`): tela de projetos, gravação automática, árvore de arquivos, Salvar gráfico, exportar e login.
+   * ✅ 6.1 Core: salvar um arquivo numa pasta e reabrir igual — dados originais e editados, canais, análises, árvore (com ⚠/Recalcular), estilos e arquivos fundidos. `arquivo.json` + tabelas em Parquet com o código do conteúdo como nome: só se grava o que mudou, e uma gravação interrompida não estraga a anterior. Ainda sem tela. Dependência nova: `pyarrow`.
+7. ⏳ Revisar arquitetura: `allow_duplicate`, renderização excessiva, cache do gráfico.
