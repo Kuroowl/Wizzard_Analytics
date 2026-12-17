@@ -184,11 +184,23 @@ def _equacao(coeficientes) -> str:
     return f'y = {texto}'
 
 
-def ajuste_polinomial(serie: Serie, grau, n_pontos) -> ResultadoAmostragem:
+def _juntar_pontos(series) -> Serie:
+    """Os pontos de várias séries numa só, ordenados por x (cada ponto com o mesmo peso)."""
+    x = np.concatenate([s.x for s in series])
+    y = np.concatenate([s.y for s in series])
+    ordem = np.argsort(x, kind='stable')
+    return Serie(x[ordem], y[ordem])
+
+
+def ajuste_polinomial(serie, grau, n_pontos) -> ResultadoAmostragem:
     """
     Ajusta y = c_n·x^n + ... + c_0 (grau 1, 2 ou 3) por mínimos quadrados
     e devolve a curva em 'n_pontos' pontos uniformes entre x mínimo e
     máximo dos dados.
+
+    'serie' pode ser uma LISTA de séries (várias curvas de origem): o ajuste
+    é feito sobre todos os pontos delas juntos, cada ponto com o mesmo peso
+    (info['n_curvas']).
 
     O ajuste é feito numa escala normalizada de x (numpy Polynomial.fit),
     o que evita perder precisão quando x é grande (ex: tempo em segundos
@@ -201,6 +213,10 @@ def ajuste_polinomial(serie: Serie, grau, n_pontos) -> ResultadoAmostragem:
     if grau not in GRAUS_POLINOMIO:
         raise ValueError(f'O grau precisa ser {", ".join(map(str, GRAUS_POLINOMIO))}.')
     n_pontos = _inteiro_positivo(n_pontos, 'A quantidade de pontos da curva', minimo=2)
+    n_curvas = 1
+    if isinstance(serie, (list, tuple)):
+        n_curvas = len(serie)
+        serie = _juntar_pontos(serie)
     x, y = serie.x, serie.y
     if len(np.unique(x)) < grau + 1:
         raise ValueError(
@@ -220,6 +236,7 @@ def ajuste_polinomial(serie: Serie, grau, n_pontos) -> ResultadoAmostragem:
             'equacao': _equacao(coeficientes),
             'r2': _r2(y, polinomio(x)),
             'n_origem': int(len(x)),
+            'n_curvas': n_curvas,
         },
     )
 
@@ -318,9 +335,12 @@ class Operacao:
     rotulo: str          # nome na barra e no nome automático do nó
     funcao: object
     parametros_padrao: dict
-    # Mais de uma origem: a função recebe uma LISTA de séries (ex.: média
-    # entre curvas). Os parâmetros guardam também 'origens' (ver Arquivo).
+    # Aceita várias origens: a função recebe uma LISTA de séries (ex.: média
+    # entre curvas, Polynomial Fit sobre várias curvas) e os parâmetros
+    # guardam também 'origens' (ver Arquivo). 'origens_minimas': quantas a
+    # operação precisa (com 1 só, ela funciona como uma de origem única).
     multiplas_origens: bool = False
+    origens_minimas: int = 1
 
 
 OPERACAO_MEDIA_CURVAS = 'media_curvas'
@@ -330,9 +350,10 @@ OPERACOES = {
     op.chave: op for op in (
         Operacao('downsampling', 'Downsampling', downsampling, {'n_pontos': 500}),
         Operacao('media_movel', 'Média móvel', media_movel, {'n_pontos': 100, 'delta_x': None}),
-        Operacao('ajuste_polinomial', 'Polynomial Fit', ajuste_polinomial, {'grau': 1, 'n_pontos': 200}),
-        Operacao(OPERACAO_MEDIA_CURVAS, 'Média entre curvas', media_entre_curvas, {'delta_x': None},
+        Operacao('ajuste_polinomial', 'Polynomial Fit', ajuste_polinomial, {'grau': 1, 'n_pontos': 200},
                  multiplas_origens=True),
+        Operacao(OPERACAO_MEDIA_CURVAS, 'Média entre curvas', media_entre_curvas, {'delta_x': None},
+                 multiplas_origens=True, origens_minimas=2),
     )
 }
 

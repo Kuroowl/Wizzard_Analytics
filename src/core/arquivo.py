@@ -30,7 +30,7 @@ from src.core.derivados import (
     PendenciaRecalculo, PreviewAmostragem, RelatorioRecalculo, Serie, parametros_iguais,
 )
 from src.core.operations.amostragem import (
-    OPERACOES, ResultadoAmostragem, executar_operacao, nome_padrao, rotulo_operacao,
+    ResultadoAmostragem, executar_operacao, nome_padrao, rotulo_operacao,
 )
 from src.core.operations.calculadora import analises_da_expressao, avaliar_com_series
 from src.core.operations.sampling import aparar_dados, excluir_dados
@@ -54,11 +54,6 @@ ORIGEM_SIGMA = "sigma"
 # colide com nenhuma coluna (fundir() o reserva).
 EIXO_COMUM = '__x_comum__'
 ORIGEM_EIXO_COMUM = "eixo_comum"
-
-
-def _multiplas_origens(operacao) -> bool:
-    op = OPERACOES.get(operacao)
-    return bool(op and op.multiplas_origens)
 
 
 class ArquivoComVariosBlocos(RuntimeError):
@@ -811,7 +806,7 @@ class Arquivo:
         Não mexe na árvore. Erros de parâmetro/dados: ValueError (o preview
         anterior continua).
         """
-        if _multiplas_origens(operacao):
+        if parametros.get('origens'):
             canal_y, pai = self.origem_principal(parametros.get('origens'))
             entrada = self.series_das_origens(parametros.get('origens'), eixo_x)
         else:
@@ -870,7 +865,7 @@ class Arquivo:
         vezes: DerivadoDuplicado, com o nó que já existe.
         """
         outros_pais = []
-        if _multiplas_origens(operacao):
+        if parametros.get('origens'):
             canal_y, pai = self.origem_principal(parametros.get('origens'))
             outros_pais = [ref for tipo, ref in parametros['origens'] if tipo == 'no' and ref != pai]
             nome_automatico = self.nome_media(operacao, parametros['origens'])
@@ -1119,7 +1114,7 @@ class Arquivo:
             rotulos = {nome: self.arvore.no(id_origem).nome for nome, id_origem in refs.items()}
             x, y = avaliar_com_series(parametros['expressao'], series, self, None, rotulos)
             return ResultadoAmostragem(Serie(x, y), {'n_obtido': len(x)})
-        if _multiplas_origens(no.operacao):
+        if parametros.get('origens'):
             return executar_operacao(no.operacao, self.series_das_origens(parametros.get('origens'), no.eixo_x),
                                      parametros)
         entrada = self.arvore.no(no.pai).serie if no.pai else self.serie_do_canal(no.canal_raiz, no.eixo_x)

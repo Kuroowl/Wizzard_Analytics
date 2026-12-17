@@ -92,6 +92,11 @@ def varias_origens(operacao) -> bool:
     return bool(op and op.multiplas_origens)
 
 
+def minimo_origens(operacao) -> int:
+    op = OPERACOES.get(operacao)
+    return op.origens_minimas if op else 1
+
+
 def origens_validas(arquivo, contexto) -> list:
     """As origens escolhidas que ainda existem (canal com dados, análise na árvore)."""
     return [[tipo, ref] for tipo, ref in contexto_normalizado(contexto)['origens']
@@ -169,6 +174,8 @@ def linhas_resultado(operacao, info):
         if info['janelas_descartadas']:
             linhas.append(f"{info['janelas_descartadas']} posição(ões) com só 1 curva foram descartadas.")
     elif operacao == 'ajuste_polinomial':
+        if info.get('n_curvas', 1) > 1:
+            linhas.append(f"Ajuste sobre os pontos de {info['n_curvas']} curvas juntas ({info['n_origem']} pontos).")
         linhas.append(info['equacao'])
         linhas.append(f"R² = {info['r2']:.6f}")
         grau = info['grau']
@@ -710,22 +717,26 @@ def renderizar_config_amostragem(arquivo, eixo_x, operacao, contexto=None):
 def preview_das_origens(arquivo, operacao, origens, eixo_x):
     """O preview em exibição, se ele é desta operação, destas origens e deste X."""
     preview = arquivo.preview_amostragem
-    if preview and preview.operacao == operacao and preview.eixo_x == eixo_x \
-            and preview.parametros.get('origens') == origens:
-        return preview
-    return None
+    if preview is None or preview.operacao != operacao:
+        return None
+    origens_preview = preview.parametros.get('origens') or \
+        ([['no', preview.pai]] if preview.pai else [['canal', preview.canal_y]])
+    eixo_ok = preview.eixo_x == eixo_x or (preview.pai is not None and len(origens) == 1)
+    return preview if origens_preview == origens and eixo_ok else None
 
 
-def _caixa_origens(arquivo, origens):
+def _caixa_origens(arquivo, origens, minimo):
     """'Curvas de origem': as escolhidas na árvore (clicar põe/tira)."""
     if origens:
         conteudo = [html.Span(nome, className='amostragem-origem-chip')
                     for nome in arquivo.rotulos_das_origens(origens)]
-        detalhe = f'{len(origens)} curva(s)' + ('' if len(origens) >= 2 else ' — escolha pelo menos 2')
+        detalhe = f'{len(origens)} curva(s)' + ('' if len(origens) >= minimo else f' — escolha pelo menos {minimo}')
         conteudo.append(html.Span(detalhe, className='amostragem-origem-detalhe'))
     else:
-        conteudo = html.Span('Clique em 2 ou mais canais ou análises na árvore acima (de novo para tirar).',
-                             className='amostragem-origem-vazia')
+        texto = ('Clique num canal ou numa análise na árvore acima (mais de um para juntar os pontos; '
+                 'de novo para tirar).' if minimo == 1 else
+                 f'Clique em {minimo} ou mais canais ou análises na árvore acima (de novo para tirar).')
+        conteudo = html.Span(texto, className='amostragem-origem-vazia')
     return html.Div(className='amostragem-param', children=[
         html.Label('Curvas de origem', className='amostragem-param-rotulo'),
         html.Div(conteudo, className='amostragem-origem multipla' + ('' if origens else ' vazia')),
@@ -739,6 +750,7 @@ def _config_varias_origens(arquivo, eixo_x, operacao, contexto, no_sel):
     valores dos parâmetros seguem a mesma ordem de preferência das outras.
     """
     origens = origens_validas(arquivo, contexto)
+    minimo = minimo_origens(operacao)
     recalculando = no_sel is not None and contexto['recalculando'] == no_sel.id
     preview = preview_das_origens(arquivo, operacao, origens, eixo_x)
     erro, series = None, []
@@ -746,6 +758,8 @@ def _config_varias_origens(arquivo, eixo_x, operacao, contexto, no_sel):
         series = arquivo.series_das_origens(origens, eixo_x)
     except (ValueError, KeyError) as e:
         erro = e.args[0] if e.args else str(e)
+    if len(origens) == 1 and erro is None and minimo == 1:
+        series = series[0]        # uma origem só: como as operações de sempre
     ultimos = (contexto['ultimos'] or {}).get(operacao)
     if recalculando:
         parametros = dict(no_sel.parametros)
@@ -760,13 +774,18 @@ def _config_varias_origens(arquivo, eixo_x, operacao, contexto, no_sel):
     parametros.pop('origens', None)
     if erro:
         info = f'Não dá para usar essas curvas: {erro}'
-    elif len(origens) >= 2:
+    elif len(origens) >= 2 and operacao == 'media_curvas':
         info = f'Média de {len(origens)} curvas, posição a posição de X (janelas de Δx).'
+    elif len(origens) >= 2:
+        info = f'Sobre os pontos de {len(origens)} curvas juntas ({sum(len(s) for s in series)} pontos, ' \
+               'cada ponto com o mesmo peso).'
+    elif len(origens) == 1 and minimo == 1:
+        info = f'{len(series)} pontos na origem.'
     else:
         info = ''
-    pode_operar = len(origens) >= 2 and erro is None
+    pode_operar = len(origens) >= max(minimo, 1) and erro is None
     return html.Div(className='amostragem-config', children=[
-        _caixa_origens(arquivo, origens),
+        _caixa_origens(arquivo, origens, minimo),
         html.Div(className='amostragem-param', children=[
             html.Label('Eixo X', className='amostragem-param-rotulo'),
             html.Div(arquivo.rotulo(eixo_x) if eixo_x else '—', className='amostragem-param-fixo'),

@@ -153,3 +153,40 @@ class TestArvoreNaTela(unittest.TestCase):
                          ['inicio', 'passa', 'passa', 'passa', 'pai', 'fim'])
         arq.remover_da_selecao_eixos('r')                       # r sai do Y: continua raiz (é origem)
         self.assertIn('r', raizes_da_arvore(arq))
+
+
+class TestFitVariasCurvas(unittest.TestCase):
+    """Polynomial Fit com várias curvas de origem: ajuste sobre todos os pontos juntos."""
+
+    def test_operacao_junta_os_pontos(self):
+        x = np.arange(10.0)
+        a, b = Serie(x, 2 * x + 1), Serie(x + 0.5, 2 * (x + 0.5) + 1)
+        r = am.ajuste_polinomial([a, b], 1, 50)
+        np.testing.assert_allclose(r.info['coeficientes'], [2, 1], atol=1e-9)
+        self.assertEqual((r.info['n_curvas'], r.info['n_origem']), (2, 20))
+        self.assertAlmostEqual(r.serie.x[0], 0) ; self.assertAlmostEqual(r.serie.x[-1], 9.5)
+        self.assertEqual(am.ajuste_polinomial(a, 1, 5).info['n_curvas'], 1)    # uma série: como sempre
+
+    def test_cada_ponto_pesa_igual(self):
+        # 'a' com 100 pontos em y=0, 'b' com 1 ponto em y=10: a reta horizontal fica perto de 0.1
+        a = Serie(np.linspace(0, 1, 100), np.zeros(100))
+        b = Serie([0.5], [10.0])
+        r = am.ajuste_polinomial([a, b], 1, 2)
+        self.assertAlmostEqual(np.mean(r.serie.y), 10 / 101, places=6)
+
+    def test_na_arvore(self):
+        arq = arquivo_teste()
+        params = {'grau': 1, 'n_pontos': 20, 'origens': [['canal', 'p'], ['canal', 'q']]}
+        arq.gerar_preview_amostragem('ajuste_polinomial', params, None, 't')
+        no = arq.registrar_preview_amostragem()
+        self.assertEqual(no.nome, 'Polynomial Fit: p, q')
+        self.assertEqual(no.info['n_curvas'], 2)
+        arq.sobrescrever_canal_com_calculo('q', arq.df_editado['q'] * 2, "col['q']*2")
+        self.assertTrue(arq.derivado_desatualizado(no.id))
+        self.assertEqual(arq.recalcular_derivado(no.id).pendencias, [])
+        # uma curva só: o nó de sempre (sem 'origens', nome de sempre)
+        s = arq.serie_do_canal('r', 't')
+        unico = arq.registrar_derivado('ajuste_polinomial', {'grau': 1, 'n_pontos': 20},
+                                       am.executar_operacao('ajuste_polinomial', s, {'grau': 1, 'n_pontos': 20}), 'r', 't')
+        self.assertEqual(unico.nome, 'Polynomial Fit r')
+        self.assertNotIn('origens', unico.parametros)
