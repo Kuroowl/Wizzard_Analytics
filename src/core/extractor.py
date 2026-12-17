@@ -300,6 +300,28 @@ def _gerar_nomes_colunas(tokens_cabecalho, n_colunas_dados, avisos=None):
     return rotulos[:n_colunas_dados]
 
 
+def _numerar_repetidos(nomes, avisos):
+    """
+    Colunas com o mesmo nome no cabeçalho: a primeira fica como está e as
+    outras ganham um número ('p1', 'p1 (2)', 'p1 (3)'), pulando os que o
+    arquivo já usa. O resto do programa identifica a coluna pelo nome.
+    """
+    usados, vistos, resultado, trocas = set(nomes), set(), [], []
+    for nome in nomes:
+        novo, n = nome, 1
+        while novo in vistos or (n > 1 and novo in usados):
+            n += 1
+            novo = f'{nome} ({n})'
+        vistos.add(novo)
+        resultado.append(novo)
+        if novo != nome:
+            trocas.append(novo)
+    if trocas:
+        avisos.append(f"Aviso: o cabeçalho tem colunas com o mesmo nome. "
+                      f"Renomeada(s): {', '.join(trocas)}.")
+    return resultado
+
+
 def _linha_valida_de_dados(linha):
     """Uma linha 'conta' como dado se não for vazia nem decorativa (hífens)."""
     return bool(linha.strip()) and not _linha_e_separador_decorativo(linha)
@@ -444,7 +466,7 @@ def carregar_dados(caminho_arquivo):
             avisos.append(mensagem)
 
         df = pd.DataFrame(linhas_validas, columns=nomes_colunas)
-        df.columns = [col.strip() for col in df.columns]
+        df.columns = _numerar_repetidos([col.strip() for col in df.columns], avisos)
 
         # Converte pra numérico com base no conteúdo de cada coluna (não no
         # nome), então funciona com qualquer convenção de rótulo do aparelho
