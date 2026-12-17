@@ -211,8 +211,56 @@ class TestContinuarTrabalhando(CasoComPasta):
         a.figura = object()
         b = self.ida_e_volta(a)
         self.assertFalse(b.grafico_gerado)
+        self.assertTrue(b.reabrir_grafico)           # estava aberto: quem abre redesenha
         self.assertIsNone(b.preview_amostragem)
         self.assertFalse(b.arvore.no(no.id).visivel)
+
+
+class TestMemoria(CasoComPasta):
+    """Salvar a cada clique: rápido quando nada mudou, e sem perder nada."""
+
+    def salvar(self, arq, memoria):
+        with mock.patch.object(pd.DataFrame, 'to_parquet', autospec=True,
+                               side_effect=pd.DataFrame.to_parquet) as converter:
+            mudou = ps.salvar_arquivo(arq, self.pasta, memoria)
+        return mudou, converter.call_count
+
+    def test_sem_mudanca_nao_converte_nem_grava(self):
+        a, memoria = ensaio_completo(), ps.Memoria()
+        self.assertTrue(self.salvar(a, memoria)[0])
+        self.assertEqual(self.salvar(a, memoria), (False, 0))
+        a.preferencias.grid = True
+        self.assertEqual(self.salvar(a, memoria), (True, 0))
+
+    def test_reabrir_nao_conta_como_mudanca(self):
+        ps.salvar_arquivo(ensaio_completo(), self.pasta)
+        self.assertFalse(ps.salvar_arquivo(ps.abrir_arquivo(self.pasta), self.pasta))
+
+    def test_toda_mudanca_de_dados_e_percebida(self):
+        a, memoria = ensaio_completo(), ps.Memoria()
+        self.salvar(a, memoria)
+        canal = next(iter(a.canais_derivados.values()))
+        mudancas = {
+            'coluna nova': lambda: a.adicionar_canal_calculado('nova', a.df_editado['p'] + 1, 'p+1'),
+            'sobrescrever': lambda: a.sobrescrever_canal_com_calculo('p', a.df_editado['p'] * 3, 'p*3'),
+            'cortar': lambda: a.cortar_dados('t', 1, 9),
+            'recalcular': lambda: a.recalcular_derivado(next(iter(a.arvore)).id),
+            'análise editada': lambda: a.sobrescrever_canal_derivado(canal.nome, 'y', canal.serie.y * 2, 'y*2'),
+        }
+        for nome, mudar in mudancas.items():
+            with self.subTest(nome):
+                mudar()
+                mudou, convertidas = self.salvar(a, memoria)
+                self.assertTrue(mudou)
+                self.assertGreater(convertidas, 0)
+                self.conferir_iguais(a, ps.abrir_arquivo(self.pasta))
+
+    def test_tabela_que_sumiu_do_disco_e_regravada(self):
+        a, memoria = ensaio(), ps.Memoria()
+        self.salvar(a, memoria)
+        shutil.rmtree(os.path.join(self.pasta, ps.PASTA_TABELAS))
+        self.salvar(a, memoria)
+        self.conferir_iguais(a, ps.abrir_arquivo(self.pasta))
 
 
 class TestDisco(CasoComPasta):

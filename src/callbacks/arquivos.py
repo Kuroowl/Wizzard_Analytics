@@ -10,7 +10,7 @@ from src.callbacks._comum import estados_toolbar
 from src.gui.feedback import Feedback, saida_feedback
 from src.gui.renderizadores import renderizar_area_grafico
 from src.gui.rodape import obter_estado_rodape
-from src.utils.helpers import carregar_dados_de_upload
+from src.utils.helpers import carregar_dados_de_bytes, conteudo_do_upload
 
 
 def registrar_callbacks_arquivos(app, estado):
@@ -27,6 +27,9 @@ def registrar_callbacks_arquivos(app, estado):
         Output('rodape-alerta-badge', 'children'),
         Output('rodape-alerta-badge', 'className'),
         Output('rodape-alerta-popup', 'children'),
+        # Esvazia o campo: sem isto, enviar o mesmo arquivo de novo (depois de
+        # excluí-lo, por exemplo) não disparava nada.
+        Output('upload-arquivo', 'contents'),
         Input('upload-arquivo', 'contents'),
         State('upload-arquivo', 'filename'),
         State('aba-ativa-store', 'data'),
@@ -36,19 +39,12 @@ def registrar_callbacks_arquivos(app, estado):
         if conteudo is None:
             raise PreventUpdate
 
-        if nome_arquivo in estado.arquivos:
-            # Arquivo já aberto: mensagem PERSISTENTE (cancela qualquer
-            # troca agendada). Nenhuma contagem de arquivo mudou, então os
-            # critérios de habilitação ficam como já estavam.
-            sem_arquivo, sem_2_arquivos, sem_grafico = estados_toolbar(estado, nome_arquivo)
-            feedback = Feedback.aviso(f"O arquivo '{nome_arquivo}' já foi aberto!")
-            return (nome_arquivo, feedback,
-                    sem_arquivo, sem_2_arquivos, sem_grafico, sem_arquivo,
-                    no_update,
-                    *obter_estado_rodape(estado, nome_arquivo))
         try:
-            df, avisos, info = carregar_dados_de_upload(conteudo, nome_arquivo)
-            estado.adicionar_arquivo(nome_arquivo, df, avisos, info)
+            # Nome que o projeto já tem: o novo ganha um número ('a (2).csv').
+            nome_enviado, nome_arquivo = nome_arquivo, estado.nome_livre(nome_arquivo)
+            original = conteudo_do_upload(conteudo)
+            df, avisos, info = carregar_dados_de_bytes(original, nome_arquivo)
+            estado.adicionar_arquivo(nome_arquivo, df, avisos, info, original=original)
 
             # FORÇA a re-renderização da área central para desenhar a grade azul
             area_grafico = renderizar_area_grafico(estado)
@@ -59,6 +55,10 @@ def registrar_callbacks_arquivos(app, estado):
                 f"Arquivo '{nome_arquivo}' carregado com sucesso!",
                 depois=Feedback.instrucao('Escolha uma opção de gráfico...'),
             )
+
+            if nome_arquivo != nome_enviado:
+                feedback = Feedback.aviso(
+                    f"O projeto já tem um arquivo chamado '{nome_enviado}': este entrou como '{nome_arquivo}'.")
 
             # Só 1 coluna numérica: o core criou o índice implícito como X
             # (Arquivo.criar_de_leitura). O mago avisa na hora (além do ⚠
@@ -83,11 +83,11 @@ def registrar_callbacks_arquivos(app, estado):
             return (nome_arquivo, feedback,
                     sem_arquivo, sem_2_arquivos, sem_grafico, sem_arquivo,
                     area_grafico,
-                    *obter_estado_rodape(estado, nome_arquivo))
+                    *obter_estado_rodape(estado, nome_arquivo), None)
         except Exception as e:
             sem_arquivo, sem_2_arquivos, sem_grafico = estados_toolbar(estado, aba_atual)
             feedback = Feedback.erro(f'Erro ao abrir arquivo: {e}')
             return (aba_atual, feedback,
                     sem_arquivo, sem_2_arquivos, sem_grafico, sem_arquivo,
                     no_update,
-                    *obter_estado_rodape(estado, aba_atual))
+                    *obter_estado_rodape(estado, aba_atual), None)

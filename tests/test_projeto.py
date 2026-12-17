@@ -10,6 +10,7 @@ import tempfile
 import threading
 import unittest
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -59,7 +60,9 @@ class TestProjetos(Caso):
         self.assertEqual(titulos(), ['A', 'B'])
         b.renomear('B2')
         self.assertEqual(titulos(), ['B2', 'A'])
-        a.salvar(info.id, ensaio())
+        self.assertFalse(a.salvar(info.id, a.abrir(info.id)))      # nada mudou: a data também não
+        self.assertEqual(titulos(), ['B2', 'A'])
+        self.assertTrue(a.salvar(info.id, ensaio(n=10)))
         self.assertEqual(titulos(), ['A', 'B2'])
 
     def test_busca_ignora_acento_e_maiuscula(self):
@@ -229,6 +232,27 @@ class TestArquivos(Caso):
                 self.p.abrir(info.id)
         self.assertEqual(self.em_paralelo([salvar(100), salvar(200), abrir, abrir]), [])
         self.assertIn(len(self.p.abrir(info.id).df_editado), (107, 207))
+
+
+    def test_lixeira_com_prazo(self):
+        a, b = self.p.adicionar(ensaio('a.csv')), self.p.adicionar(ensaio('b.csv'))
+        ha_13_dias = (datetime.now(timezone.utc) - timedelta(days=13, hours=1)).isoformat()
+        with mock.patch.object(pj, '_agora', return_value=ha_13_dias):
+            self.p.excluir_arquivo(a.id)
+        self.p.excluir_arquivo(b.id)
+        itens = self.p.lixeira()
+        self.assertEqual([(i.arquivo.nome, i.dias_restantes) for i in itens], [('b.csv', 15), ('a.csv', 2)])
+        self.assertEqual(self.repo.limpar_excluidos(), 0)
+        self.p.restaurar_arquivo(a.id)
+        self.assertEqual([i.arquivo.nome for i in self.p.lixeira()], ['b.csv'])
+
+    def test_sessao(self):
+        self.assertEqual(self.p.ler_sessao(), ([], None))
+        self.p.salvar_sessao(['x', 'y'], 'y')
+        self.assertEqual(self.p.ler_sessao(), (['x', 'y'], 'y'))
+        with open(os.path.join(self.raiz, 'projetos', self.p.id, pj.NOME_SESSAO), 'w') as f:
+            f.write('{')
+        self.assertEqual(self.p.ler_sessao(), ([], None))
 
 
 class TestConfig(unittest.TestCase):

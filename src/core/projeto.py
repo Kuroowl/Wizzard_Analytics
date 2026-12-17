@@ -9,6 +9,7 @@ Em disco (a pasta raiz vem de src/utils/config.py):
         projetos/<id>/<id do arquivo>/
             original                        o TXT/CSV como foi enviado, byte a byte
             arquivo.json, tabelas/          o trabalho (src/core/persistencia.py)
+        projetos/<id>/sessao.json           as abas que estavam abertas
 
 Os nomes dados pelo usuário ficam só no banco; as pastas usam ids gerados
 aqui. Assim um nome nunca vira caminho, e renomear não move nada em disco.
@@ -17,10 +18,12 @@ Acesso: as operações sobre arquivos são métodos de Projeto, e um Projeto só
 se obtém por Repositorio.projeto(dono, id), que confere o dono. Projeto de
 outra pessoa e projeto que não existe dão o mesmo erro, de propósito.
 
-Excluir só marca: some das listas e pode ser restaurado. O que foi excluído
-há mais tempo sai do disco em limpar_excluidos().
+Excluir manda para a Lixeira: some das listas e pode ser restaurado por
+DIAS_NA_LIXEIRA dias; depois sai do disco (limpar_excluidos).
 """
 
+import json
+import math
 import os
 import shutil
 import sqlite3
@@ -41,9 +44,11 @@ TIPOS = (TIPO_DADOS, TIPO_GRAFICO)
 # Até existir login (6.7), todo projeto é deste dono.
 DONO_LOCAL = 'local'
 
+DIAS_NA_LIXEIRA = 15
 TAMANHO_MAXIMO_NOME = 150
 NOME_BANCO = 'wizzard.db'
 NOME_ORIGINAL = 'original'
+NOME_SESSAO = 'sessao.json'
 
 VERSAO_BANCO = 1
 _TABELAS = """
@@ -104,6 +109,18 @@ class InfoArquivo:
     nome_original: str | None
     criado_em: datetime
     modificado_em: datetime
+
+
+@dataclass(frozen=True)
+class ItemLixeira:
+    arquivo: InfoArquivo
+    excluido_em: datetime
+
+    @property
+    def dias_restantes(self) -> int:
+        """Dias até ser apagado de vez, arredondado para cima (1 = último dia)."""
+        prazo = self.excluido_em + timedelta(days=DIAS_NA_LIXEIRA)
+        return max(0, math.ceil((prazo - datetime.now(timezone.utc)) / timedelta(days=1)))
 
 
 def _agora() -> str:
@@ -226,7 +243,7 @@ class Repositorio:
 
     # --- Limpeza --------------------------------------------------------
 
-    def limpar_excluidos(self, dias: int) -> int:
+    def limpar_excluidos(self, dias: int = DIAS_NA_LIXEIRA) -> int:
         """
         Apaga de vez, do banco e do disco, os projetos e arquivos excluídos
         há mais de 'dias' dias. Não tem volta. Devolve quantos itens saíram.
@@ -348,13 +365,18 @@ class Projeto:
         arquivo.nome = info.nome
         return arquivo
 
-    def salvar(self, id_arquivo: str, arquivo: Arquivo) -> None:
-        """Atualiza o trabalho feito no arquivo. O original não muda."""
+    def salvar(self, id_arquivo: str, arquivo: Arquivo, memoria: persistencia.Memoria | None = None) -> bool:
+        """
+        Atualiza o trabalho feito no arquivo. O original não muda. Sem nada
+        novo, não grava nem mexe na data de modificação: devolve False.
+        """
         with self._repo._trava(id_arquivo):
             self.arquivo_info(id_arquivo)          # NaoEncontrado se foi excluído
-            persistencia.salvar_arquivo(arquivo, self._pasta(id_arquivo))
-        with self._repo._banco() as banco:
-            self._tocar(banco, id_arquivo)
+            mudou = persistencia.salvar_arquivo(arquivo, self._pasta(id_arquivo), memoria)
+        if mudou:
+            with self._repo._banco() as banco:
+                self._tocar(banco, id_arquivo)
+        return mudou
 
     def ler_original(self, id_arquivo: str) -> bytes | None:
         """O TXT/CSV enviado, byte a byte. None se o arquivo não veio de um."""
@@ -384,6 +406,14 @@ class Projeto:
             banco.execute('UPDATE arquivos SET excluido_em = ? WHERE id = ?', (_agora(), id_arquivo))
             self._tocar(banco)
 
+    def lixeira(self) -> list:
+        """[ItemLixeira], o último excluído primeiro."""
+        with self._repo._banco() as banco:
+            self._conferir(banco)
+            linhas = banco.execute('SELECT * FROM arquivos WHERE projeto_id = ? AND excluido_em IS NOT NULL '
+                                   'ORDER BY excluido_em DESC', (self.id,)).fetchall()
+        return [ItemLixeira(_info_arquivo(li), datetime.fromisoformat(li['excluido_em'])) for li in linhas]
+
     def restaurar_arquivo(self, id_arquivo: str) -> InfoArquivo:
         """Volta para a lista; se o nome foi ocupado, ganha um número: 'a (2).csv'."""
         with self._repo._banco() as banco:
@@ -398,6 +428,23 @@ class Projeto:
         """'a.csv' -> 'a (2).csv', 'a (3).csv'... se já houver um."""
         with self._repo._banco() as banco:
             return self._nome_livre(banco, nome)
+
+    # --- Sessão (abas abertas) -------------------------------------------
+
+    def salvar_sessao(self, abertos: list, ativo: str | None) -> None:
+        """Ids dos arquivos abertos, na ordem das abas, e o da aba ativa."""
+        caminho = os.path.join(self._repo._pasta_projeto(self.id), NOME_SESSAO)
+        texto = json.dumps({'abertos': abertos, 'ativo': ativo})
+        persistencia.gravar_com_seguranca(caminho, texto.encode('utf-8'))
+
+    def ler_sessao(self) -> tuple:
+        """(ids abertos, id da aba ativa). Perder isto só fecha as abas."""
+        try:
+            with open(os.path.join(self._repo._pasta_projeto(self.id), NOME_SESSAO), encoding='utf-8') as f:
+                dados = json.load(f)
+            return [str(i) for i in dados['abertos']], dados['ativo']
+        except (OSError, ValueError, KeyError, TypeError):
+            return [], None
 
     # --- Internos -------------------------------------------------------
 

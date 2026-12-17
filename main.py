@@ -1,10 +1,12 @@
+from src.core.projeto import Repositorio
 from src.gui.app import criar_app
-from src.gui.estado import EstadoApp
+from src.gui.sessoes import Sessoes
+from src.utils.config import pasta_dos_dados
 
 
 def main():
-    estado = EstadoApp()  # vazio: o df chega via upload na própria interface
-    app = criar_app(estado)
+    # Os projetos ficam em pasta_dos_dados() (variável WIZZARD_DADOS).
+    app = criar_app(Sessoes(Repositorio(pasta_dos_dados())))
     # threaded=True: sem isso, o servidor de desenvolvimento do Dash atende
     # UM pedido por vez — então, enquanto um arquivo grande está sendo
     # carregado/processado, qualquer outra ação na interface (trocar de

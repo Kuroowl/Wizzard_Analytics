@@ -302,6 +302,8 @@ class Arquivo:
     canais: dict[str, Canal] = field(default_factory=dict)
     preferencias: PreferenciasGrafico = field(default_factory=PreferenciasGrafico)
     figura: object = None
+    # Veio do disco com o gráfico aberto: quem abre redesenha e apaga isto.
+    reabrir_grafico: bool = False
     # Nomes de coluna que devem nascer com status OCULTO em vez de
     # VISIVEL — hoje alimentado pelo extractor com as colunas que não
     # deram pra converter em numérico (texto/booleano/data como string):

@@ -546,7 +546,8 @@ def renderizar_selecionada(arquivo, eixo_x, contexto):
             '✓ No arquivo' if canal else 'Add to file',
             id=id_acao('add', no.id), n_clicks=0, disabled=canal is not None,
             title=(f"Já está em Análises do arquivo como '{canal.rotulo}'" if canal else
-                   "Põe esta análise em 'Análises do arquivo' (menu da esquerda) como um canal (x', y')"),
+                   "Cria um arquivo do projeto com esta análise (Arquivos do projeto, à esquerda) e a põe em "
+                   "'Análises do arquivo'. O arquivo criado é uma cópia: não muda com um Recalcular."),
             className='amostragem-acao-btn principal')
     return [*corpo, html.Div([mostrar, add], className='amostragem-acoes')]
 

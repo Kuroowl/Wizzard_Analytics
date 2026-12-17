@@ -47,6 +47,8 @@ DURACAO_MENSAGEM_TEMPORARIA_MS = 3500
 # Nasce temporária e sem 'depois': some sozinha nos primeiros segundos.
 FEEDBACK_INICIAL = Feedback.instrucao('Carregue um arquivo para começar...', temporaria=True)
 
+FEEDBACK_REABERTO = Feedback.info('Projeto aberto de onde você parou.', temporaria=True)
+
 CLASSE_STATUS = 'rodape-status'
 
 
@@ -237,14 +239,15 @@ def obter_estado_rodape(estado, aba_ativa):
 # Layout
 # ============================================================================
 
-def montar_rodape(estado):
+def montar_rodape(estado, aba_ativa=None):
     """
     Rodapé: 3 seções cujas larguras acompanham a do painel acima delas
     (sidebar / centro / painel-direito) — ver 'habilitarDivisor' em
     scripts_js.py. A vinculação é só de tamanho (puramente visual), não
     de conteúdo.
     """
-    inicial = obter_estado_rodape(estado, None)
+    inicial = obter_estado_rodape(estado, aba_ativa)
+    fala = FEEDBACK_REABERTO if estado.arquivos else FEEDBACK_INICIAL
 
     return html.Div(className='rodape', children=[
 
@@ -276,8 +279,8 @@ def montar_rodape(estado):
 
             html.Div(className='rodape-central-conteudo', children=[
                 html.Span(id='rodape-status',
-                          className=classe_status(FEEDBACK_INICIAL.tipo),
-                          children=formatar_fala_do_mago(FEEDBACK_INICIAL.texto)),
+                          className=classe_status(fala.tipo),
+                          children=formatar_fala_do_mago(fala.texto)),
             ]),
 
             # --- Máquina da mensagem temporária do mago ---

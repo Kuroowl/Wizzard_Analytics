@@ -18,8 +18,8 @@ O nome de cada tabela é o código do CONTEÚDO dela (sha256). Consequências:
 
 Sem pickle: ele executa código ao abrir e quebra quando uma classe muda.
 
-O que NÃO é salvo é estado de tela, refeito ao abrir: a figura, o preview da
-Nova Amostragem e os olhos acesos da árvore (que já se apagam ao sair do
+O que NÃO é salvo é estado de tela, refeito ao abrir: a figura (só se o
+gráfico estava aberto: Arquivo.reabrir_grafico), o preview da Nova Amostragem e os olhos acesos da árvore (que já se apagam ao sair do
 modo). Ver NAO_SALVOS — um campo novo nas classes é salvo sozinho, ou faz
 um teste falhar (tests/test_persistencia.py) se precisar de tratamento.
 """
@@ -46,7 +46,7 @@ NOME_ESTADO = 'arquivo.json'
 PASTA_TABELAS = 'tabelas'
 
 # Estado de tela, por classe.
-NAO_SALVOS = {Arquivo: {'figura', 'preview_amostragem'}, NoDerivado: {'visivel'}}
+NAO_SALVOS = {Arquivo: {'figura', 'reabrir_grafico', 'preview_amostragem'}, NoDerivado: {'visivel'}}
 # Campos do Arquivo com tratamento próprio; os outros são valores simples.
 CAMPOS_COMPOSTOS = {'blocos', 'canais', 'preferencias', 'arvore', 'canais_derivados'}
 
@@ -157,12 +157,39 @@ def _preferencias_de_json(dados: dict) -> PreferenciasGrafico:
 # Tabelas e séries
 # ============================================================================
 
+class Memoria:
+    """
+    O que já foi gravado de um arquivo ABERTO, para não recalcular o código
+    das tabelas a cada clique. Uma tabela é a mesma se é o mesmo objeto, com
+    as mesmas colunas, nas mesmas versões (Arquivo.versoes_colunas — a
+    contagem que também acende o ⚠ das análises). Guarda o próprio objeto:
+    enquanto ele existir aqui, o id dele não é reaproveitado por outro.
+    """
+
+    def __init__(self):
+        self.codigos = {}       # chave -> (objeto, código)
+
+
 class _Gravador:
     """Grava tabelas na pasta, cada uma com o código do conteúdo como nome."""
 
-    def __init__(self, pasta):
+    def __init__(self, pasta, memoria: Memoria | None = None):
         self.pasta = pasta
         self.usadas = set()
+        self._antes = memoria.codigos if memoria is not None else {}
+        self.codigos = {}
+
+    def lembrada(self, objeto, gravar, versoes=()) -> str:
+        """O código de 'objeto', gravando (gravar(objeto)) só se ele mudou."""
+        chave = (id(objeto), versoes)
+        conhecida = self._antes.get(chave)
+        if conhecida is not None and os.path.exists(_caminho_tabela(self.pasta, conhecida[1])):
+            codigo = conhecida[1]
+            self.usadas.add(codigo)
+        else:
+            codigo = gravar(objeto)
+        self.codigos[chave] = (objeto, codigo)
+        return codigo
 
     def tabela(self, df: pd.DataFrame) -> str:
         memoria = io.BytesIO()
@@ -225,33 +252,62 @@ def gravar_com_seguranca(caminho, conteudo: bytes) -> None:
 # Salvar
 # ============================================================================
 
-def salvar_arquivo(arquivo: Arquivo, pasta) -> None:
+def salvar_arquivo(arquivo: Arquivo, pasta, memoria: Memoria | None = None) -> bool:
     """
     Salva (ou atualiza) o arquivo em 'pasta'. As tabelas vão primeiro e o
     arquivo.json por último; as que deixaram de ser usadas saem no fim.
+    Se nada mudou desde a última vez, não grava nada e devolve False.
+
+    'memoria': a deste arquivo enquanto ele está aberto — sem mudança nos
+    dados, salvar custa só montar o JSON.
     """
     pasta = os.fspath(pasta)
-    gravador = _Gravador(pasta)
+    caminho = os.path.join(pasta, NOME_ESTADO)
+    gravador = _Gravador(pasta, memoria)
     estado = _estado(arquivo, gravador)
-    texto = json.dumps(estado, ensure_ascii=False, indent=1)
-    gravar_com_seguranca(os.path.join(pasta, NOME_ESTADO), texto.encode('utf-8'))
-    _remover_tabelas_sem_uso(pasta, gravador.usadas)
+    conteudo = json.dumps(estado, ensure_ascii=False, indent=1).encode('utf-8')
+    mudou = _ler(caminho) != conteudo
+    if mudou:
+        gravar_com_seguranca(caminho, conteudo)
+        _remover_tabelas_sem_uso(pasta, gravador.usadas)
+    if memoria is not None:
+        memoria.codigos = gravador.codigos
+    return mudou
+
+
+def _ler(caminho) -> bytes | None:
+    try:
+        with open(caminho, 'rb') as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
 
 
 def _estado(arquivo: Arquivo, gravador: _Gravador) -> dict:
     estado = {'versao_formato': VERSAO_FORMATO}
     estado.update(_campos(arquivo, exceto=CAMPOS_COMPOSTOS))
+    estado['grafico_aberto'] = arquivo.grafico_gerado or arquivo.reabrir_grafico
+
+    def versoes(df):
+        # Lidas ANTES de gravar a tabela: se ela mudar no meio, a versão já
+        # será outra na próxima vez, e ela é gravada de novo.
+        return tuple((c, arquivo.versoes_colunas.get(c, 0)) for c in df.columns)
+
+    def serie(s):
+        return gravador.lembrada(s, gravador.serie)
+
     estado['blocos'] = [
         {**_campos(b, exceto=('df_original', 'df_editado')),
-         'original': gravador.tabela(b.df_original), 'editado': gravador.tabela(b.df_editado)}
+         'original': gravador.lembrada(b.df_original, gravador.tabela),
+         'editado': gravador.lembrada(b.df_editado, gravador.tabela, versoes(b.df_editado))}
         for b in arquivo.blocos]
     estado['canais'] = [{**_campos(c, exceto=('status',)), 'status': c.status.value}
                         for c in arquivo.canais.values()]
     estado['preferencias'] = _preferencias_para_json(arquivo.preferencias)
     estado['arvore'] = {
         'proximo_id': arquivo.arvore.proximo_id,
-        'nos': [{**_campos(no, exceto=('serie',)), 'serie': gravador.serie(no.serie)} for no in arquivo.arvore]}
-    estado['canais_derivados'] = [{**_campos(c, exceto=('serie',)), 'serie': gravador.serie(c.serie)}
+        'nos': [{**_campos(no, exceto=('serie',)), 'serie': serie(no.serie)} for no in arquivo.arvore]}
+    estado['canais_derivados'] = [{**_campos(c, exceto=('serie',)), 'serie': serie(c.serie)}
                                   for c in arquivo.canais_derivados.values()]
     return estado
 
@@ -311,4 +367,5 @@ def _montar(estado: dict, leitor: _Leitor) -> Arquivo:
     derivados = {c['nome']: com_serie(CanalDerivado, c) for c in estado['canais_derivados']}
     simples = {k: v for k, v in _argumentos(Arquivo, estado).items() if k not in CAMPOS_COMPOSTOS}
     return Arquivo(**simples, blocos=blocos, canais=canais, arvore=arvore, canais_derivados=derivados,
+                   reabrir_grafico=bool(estado.get('grafico_aberto')),
                    preferencias=_preferencias_de_json(estado['preferencias']))

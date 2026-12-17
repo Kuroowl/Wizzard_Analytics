@@ -45,12 +45,10 @@ window.wizzardCor = {
 document.addEventListener('DOMContentLoaded', function () {
     // Liga um divisor arrastável (elemento com a classe '.divisor-resize') a
     // um painel-alvo, cujo 'width' é atualizado ao vivo durante o arraste.
-    // 'rodapeAlvo', se passado, recebe exatamente a mesma largura em cada
-    // movimento — é assim que a seção do rodapé fica "vinculada ao tamanho"
-    // do painel de cima, sem precisar de nenhum acoplamento de conteúdo.
+    // As seções do rodapé acompanham (alinharRodape, abaixo).
     // 'calcularLargura(e)' decide a direção do cálculo (painel à esquerda
     // do cursor cresce com clientX crescente; painel à direita é o oposto).
-    function habilitarDivisor(divisorId, painelAlvo, rodapeAlvo, larguraMin, larguraMax, calcularLargura) {
+    function habilitarDivisor(divisorId, painelAlvo, larguraMin, larguraMax, calcularLargura) {
         var divisor = document.getElementById(divisorId);
         if (!divisor || !painelAlvo) return;
 
@@ -69,7 +67,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var novaLargura = calcularLargura(e);
             novaLargura = Math.max(larguraMin, Math.min(larguraMax, novaLargura));
             painelAlvo.style.width = novaLargura + 'px';
-            if (rodapeAlvo) rodapeAlvo.style.width = novaLargura + 'px';
+            alinharRodape();
         });
 
         document.addEventListener('mouseup', function () {
@@ -80,6 +78,19 @@ document.addEventListener('DOMContentLoaded', function () {
             document.body.style.userSelect = 'auto';
         });
     }
+
+    // As seções do rodapé terminam onde terminam os painéis de cima. A da
+    // esquerda vai da borda da janela até o fim da sidebar: cobre também a
+    // barra e a árvore de arquivos.
+    function alinharRodape() {
+        var sidebar = document.querySelector('.sidebar');
+        var painelDireito = document.querySelector('.painel-direito');
+        var rodapeArquivo = document.getElementById('rodape-secao-arquivo');
+        var rodapeEdit = document.getElementById('rodape-secao-edit');
+        if (sidebar && rodapeArquivo) rodapeArquivo.style.width = sidebar.getBoundingClientRect().right + 'px';
+        if (painelDireito && rodapeEdit) rodapeEdit.style.width = painelDireito.getBoundingClientRect().width + 'px';
+    }
+    window.addEventListener('wizzard-arvore', alinharRodape);
 
     function iniciar() {
         var sidebar = document.querySelector('.sidebar');
@@ -95,7 +106,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // Divisor esquerdo: sidebar (file menu) <-> centro.
         // Cresce pra direita conforme o cursor se afasta da borda esquerda
         // fixa da sidebar.
-        habilitarDivisor('divisor-resize', sidebar, rodapeArquivo, 200, 600, function (e) {
+        habilitarDivisor('divisor-resize', sidebar, 200, 600, function (e) {
             return e.clientX - sidebar.getBoundingClientRect().left;
         });
 
@@ -110,15 +121,14 @@ document.addEventListener('DOMContentLoaded', function () {
         // comprimir. Os dois valores (aqui e no CSS) precisam ficar
         // sincronizados manualmente — não há uma fonte única
         // compartilhada entre JS e CSS neste projeto.
-        habilitarDivisor('divisor-resize-edit', painelDireito, rodapeEdit, 300, 560, function (e) {
+        habilitarDivisor('divisor-resize-edit', painelDireito, 300, 560, function (e) {
             return painelDireito.getBoundingClientRect().right - e.clientX;
         });
 
         // Sincroniza a largura inicial das seções do rodapé com a dos
         // painéis assim que tudo estiver montado, caso os valores padrão
         // definidos em CSS (280px / 260px) algum dia se desalinhem.
-        rodapeArquivo.style.width = sidebar.getBoundingClientRect().width + 'px';
-        rodapeEdit.style.width = painelDireito.getBoundingClientRect().width + 'px';
+        alinharRodape();
     }
     iniciar();
 
@@ -1000,6 +1010,46 @@ document.addEventListener('DOMContentLoaded', function () {
 """
 
 
+# No <head>, antes dos scripts do Dash: todo pedido do app leva o projeto da
+# página (src/gui/sessoes.py), e a resposta diz se algo foi salvo.
+SCRIPT_PROJETO = r"""
+<script>
+(function () {
+    var original = window.fetch;
+    function mostrarSalvo(resposta) {
+        var salvo = resposta.headers.get('X-Salvo');
+        var alvo = document.getElementById('menubar-salvo');
+        if (!alvo) return;
+        if (resposta.status === 404) {
+            alvo.textContent = '⚠ Este projeto não existe mais';
+            alvo.className = 'menubar-salvo erro';
+        } else if (!salvo) {
+            return;
+        } else if (salvo === 'erro') {
+            alvo.textContent = '⚠ Não foi possível salvar';
+            alvo.className = 'menubar-salvo erro';
+        } else {
+            alvo.textContent = '✓ Salvo às ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+            alvo.className = 'menubar-salvo';
+        }
+    }
+    window.fetch = function (endereco, opcoes) {
+        var projeto = location.pathname.match(/^\/projeto\/([^\/]+)/);
+        var caminho = typeof endereco === 'string' ? endereco : '';
+        if (!projeto || caminho.indexOf('/_dash') !== 0) return original.call(this, endereco, opcoes);
+        opcoes = Object.assign({}, opcoes);
+        opcoes.headers = new Headers(opcoes.headers || {});
+        opcoes.headers.set('X-Projeto', projeto[1]);
+        return original.call(this, endereco, opcoes).then(function (resposta) {
+            mostrarSalvo(resposta);
+            return resposta;
+        });
+    };
+})();
+</script>
+"""
+
+
 def construir_index_string():
     """
     Monta o HTML raiz customizado do Dash, injetando SCRIPT_DIVISORIA no fim
@@ -1010,6 +1060,7 @@ def construir_index_string():
 <!DOCTYPE html>
 <html>
     <head>
+        {SCRIPT_PROJETO}
         {{%metas%}}
         <title>{{%title%}}</title>
         {{%favicon%}}

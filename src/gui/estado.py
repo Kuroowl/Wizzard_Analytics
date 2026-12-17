@@ -1,9 +1,26 @@
+import logging
+import os
+import threading
+
+from src.core.analise_arquivo import arquivo_da_analise
 from src.core.arquivo import Arquivo
+from src.core.persistencia import ErroAoAbrir, Memoria
+from src.core.plotting.plotter import construir_figura_serie_temporal
+from src.core.projeto import ErroDeProjeto, NaoEncontrado
+
+log = logging.getLogger(__name__)
 
 
 class EstadoApp:
     """
-    Estado global da execução, adaptado para múltiplos arquivos.
+    Os arquivos ABERTOS (abas) de um projeto. Cada projeto em uso tem o seu
+    EstadoApp (src/gui/sessoes.py); os callbacks recebem 'estado', que
+    aponta para o do projeto de quem fez o pedido.
+
+    A aba é só a visualização: o arquivo mora no projeto
+    (src/core/projeto.py). Fechar a aba não o exclui.
+
+    Sem projeto (testes): tudo só na memória.
 
     Cada arquivo aberto vira um objeto Arquivo (src/core/arquivo.py),
     que já guarda seu próprio df, canais, figura e preferências de
@@ -17,14 +34,21 @@ class EstadoApp:
       - coluna_x: nome padrão da coluna usada como eixo X.
     """
 
-    def __init__(self):
+    def __init__(self, projeto=None):
+        self.projeto = projeto
         self.arquivos: dict[str, Arquivo] = {}
+        self.aba_ativa = None          # para o F5 voltar à mesma aba
+        self._ids = {}                 # nome da aba -> id do arquivo no projeto
+        self._memorias = {}            # id -> o que já foi gravado dele
+        self._sessao_salva = None
+        self._trava = threading.Lock()
         self.canais_selecionados = set()
         self.coluna_x = "Tempo_decorrido_s"
 
-    def adicionar_arquivo(self, nome_arquivo, df, avisos=None, info=None):
+    def adicionar_arquivo(self, nome_arquivo, df, avisos=None, info=None, original=None):
         """
-        Adiciona um novo arquivo ao estado.
+        Adiciona um novo arquivo ao projeto e abre a aba dele. 'original': o
+        conteúdo do TXT/CSV enviado, guardado no projeto como veio.
 
         'avisos' e 'info' vêm do carregador (src/core/extractor.py via
         helpers.carregar_dados_de_upload) e alimentam o rodapé da GUI:
@@ -44,29 +68,47 @@ class EstadoApp:
         # índice implícito com 1 coluna, canais não numéricos ocultos) moram
         # no core: Arquivo.criar_de_leitura. Um ValueError aqui sobe pro
         # callback de upload, que mostra o erro do mago e não abre aba.
-        self.arquivos[nome_arquivo] = Arquivo.criar_de_leitura(nome_arquivo, df, avisos, info)
+        self._abrir_novo(Arquivo.criar_de_leitura(nome_arquivo, df, avisos, info), original)
 
     def adicionar_arquivo_fundido(self, arquivo):
         """
         Abre um arquivo montado pela fusão (src/core/fusao.py). O nome não
         pode repetir o de um arquivo já aberto (é a chave da aba).
         """
+        self._abrir_novo(arquivo)
+
+    def _abrir_novo(self, arquivo, original=None):
         if arquivo.nome in self.arquivos:
             raise ValueError(f"Já existe um arquivo aberto chamado '{arquivo.nome}'.")
+        if self.projeto is not None:
+            self._ids[arquivo.nome] = self.projeto.adicionar(arquivo, original=original).id
         self.arquivos[arquivo.nome] = arquivo
 
     def nome_livre(self, base):
-        """'fundido' -> 'fundido (2)', '(3)'... se já houver uma aba com esse nome."""
+        """'a.csv' -> 'a (2).csv', '(3)'... se o projeto já tiver um com esse nome."""
+        if self.projeto is not None:
+            return self.projeto.nome_livre(base)
+        inicio, extensao = os.path.splitext(base)
         nome, n = base, 1
         while nome in self.arquivos:
             n += 1
-            nome = f'{base} ({n})'
+            nome = f'{inicio} ({n}){extensao}'
         return nome
 
+    def nome_em_uso(self, nome) -> bool:
+        """Já há um arquivo com esse nome no projeto, aberto ou não?"""
+        return self.nome_livre(nome) != nome
+
     def remover_arquivo(self, nome_arquivo):
-        """Remove o arquivo e limpa os canais dele da seleção global."""
+        """
+        Fecha a aba: o arquivo sai da memória e limpa os canais dele da
+        seleção global. No projeto ele continua, com tudo que foi feito.
+        """
         if nome_arquivo in self.arquivos:
-            del self.arquivos[nome_arquivo]
+            self.salvar()
+            with self._trava:
+                del self.arquivos[nome_arquivo]
+                self._memorias.pop(self._ids.pop(nome_arquivo, None), None)
             self.canais_selecionados = {c for c in self.canais_selecionados if c[0] != nome_arquivo}
 
     def alternar_selecao_canal(self, nome_arquivo, coluna):
@@ -85,3 +127,109 @@ class EstadoApp:
     def algum_arquivo_com_grafico(self):
         """True se pelo menos um arquivo aberto já tem um gráfico gerado."""
         return any(arquivo.grafico_gerado for arquivo in self.arquivos.values())
+
+    # --- O projeto ------------------------------------------------------
+
+    def guardar_analise(self, nome_arquivo, nome_canal) -> str | None:
+        """
+        Add to file: a análise vira um arquivo do projeto, sem abrir aba.
+        Devolve o nome dele (None sem projeto).
+        """
+        if self.projeto is None:
+            return None
+        novo = arquivo_da_analise(self.arquivos[nome_arquivo], nome_canal)
+        novo.nome = self.nome_livre(novo.nome)
+        return self.projeto.adicionar(novo).nome
+
+    def id_da_aba(self, nome_arquivo):
+        return self._ids.get(nome_arquivo)
+
+    def aba_do_id(self, id_arquivo):
+        return next((nome for nome, i in self._ids.items() if i == id_arquivo), None)
+
+    def abrir_do_projeto(self, id_arquivo) -> str:
+        """Abre a aba de um arquivo do projeto (ou acha a já aberta). Devolve o nome dela."""
+        aberta = self.aba_do_id(id_arquivo)
+        if aberta is not None:
+            return aberta
+        arquivo = self.projeto.abrir(id_arquivo)
+        with self._trava:
+            self.arquivos[arquivo.nome] = arquivo
+            self._ids[arquivo.nome] = id_arquivo
+        if arquivo.reabrir_grafico:
+            # Com a figura pronta antes de baixar a marca: salvar no meio
+            # disto não registra o gráfico como fechado.
+            arquivo.figura = construir_figura_serie_temporal(self, arquivo.nome)
+            arquivo.reabrir_grafico = False
+        return arquivo.nome
+
+    def excluir_do_projeto(self, id_arquivo) -> str:
+        """Manda para a Lixeira, fechando a aba se estiver aberta. Devolve o nome."""
+        nome = self.projeto.arquivo_info(id_arquivo).nome
+        aba = self.aba_do_id(id_arquivo)
+        if aba is not None:
+            self.remover_arquivo(aba)          # salva antes de fechar
+        self.projeto.excluir_arquivo(id_arquivo)
+        return nome
+
+    def renomear_no_projeto(self, id_arquivo, novo_nome) -> str:
+        """Renomeia o arquivo e, se estiver aberta, a aba. Devolve o nome que ficou."""
+        self.projeto.renomear_arquivo(id_arquivo, novo_nome)
+        nome = self.projeto.arquivo_info(id_arquivo).nome
+        antigo = self.aba_do_id(id_arquivo)
+        if antigo is not None and antigo != nome:
+            with self._trava:
+                self.arquivos[antigo].nome = nome
+                self.arquivos = {(nome if n == antigo else n): a for n, a in self.arquivos.items()}
+                self._ids = {(nome if n == antigo else n): i for n, i in self._ids.items()}
+                self.canais_selecionados = {(nome if n == antigo else n, c) for n, c in self.canais_selecionados}
+                if self.aba_ativa == antigo:
+                    self.aba_ativa = nome
+        return nome
+
+    def restaurar_sessao(self) -> None:
+        """Reabre as abas como estavam. Um arquivo que não abre não impede os outros."""
+        abertos, ativo = self.projeto.ler_sessao()
+        for id_arquivo in abertos:
+            try:
+                self.abrir_do_projeto(id_arquivo)
+            except (ErroDeProjeto, ErroAoAbrir) as erro:
+                log.warning('Arquivo %s não foi reaberto: %s', id_arquivo, erro)
+        self.aba_ativa = self.aba_do_id(ativo) or next(iter(self.arquivos), None)
+
+    def salvar(self) -> bool:
+        """
+        Grava no projeto o que mudou em cada arquivo aberto, e quais abas
+        estão abertas. Chamado depois de cada ação do usuário. Devolve se
+        algum arquivo mudou. Erro de disco sobe para quem chama.
+        """
+        if self.projeto is None:
+            return False
+        with self._trava:
+            mudou = False
+            for nome, arquivo in list(self.arquivos.items()):
+                id_arquivo = self._ids.get(nome)
+                try:
+                    mudou |= self._salvar_arquivo(id_arquivo, arquivo)
+                except NaoEncontrado:          # excluído noutra janela
+                    continue
+            ativo = self._ids.get(self.aba_ativa)
+            sessao = ([i for i in map(self._ids.get, self.arquivos) if i], ativo)
+            if sessao != self._sessao_salva:
+                self.projeto.salvar_sessao(*sessao)
+                self._sessao_salva = sessao
+            return mudou
+
+    def _salvar_arquivo(self, id_arquivo, arquivo) -> bool:
+        if id_arquivo is None:
+            return False
+        memoria = self._memorias.setdefault(id_arquivo, Memoria())
+        for tentativa in range(5):
+            try:
+                return self.projeto.salvar(id_arquivo, arquivo, memoria)
+            except RuntimeError:
+                # Outro pedido mexeu numa lista do arquivo enquanto ela era
+                # lida. Ele também salva ao terminar: nada se perde.
+                if tentativa == 4:
+                    log.warning('%s ocupado: será salvo no próximo pedido.', arquivo.nome)
+        return False

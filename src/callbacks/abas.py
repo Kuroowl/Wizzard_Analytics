@@ -1,5 +1,6 @@
 """
-Callbacks de abas: trocar e fechar a aba ativa, e manter a interface
+Callbacks de abas: trocar e fechar a aba ativa, abrir e excluir pela árvore
+de arquivos, e manter a interface
 (abas, lista de canais, seleção de eixos, botões da calculadora) em
 sincronia com ela.
 """
@@ -9,6 +10,8 @@ from dash.exceptions import PreventUpdate
 from src.callbacks._comum import (
     classe_painel_direito, estados_toolbar, processar_cliques_padrao,
 )
+from src.core.persistencia import ErroAoAbrir
+from src.core.projeto import DIAS_NA_LIXEIRA, ErroDeProjeto
 from src.gui.analises import renderizar_analises_da_aba_ativa
 from src.gui.feedback import Feedback, saida_feedback
 from src.gui.renderizadores import (
@@ -57,13 +60,17 @@ def registrar_callbacks_abas(app, estado):
         Output('nova-analise', 'className', allow_duplicate=True),
         Output('area-modo-nova-analise', 'style', allow_duplicate=True),
         Output('area-modo-nova-analise-edicao', 'style', allow_duplicate=True),
+        Output('arvore-versao-store', 'data'),
         Input({'type': 'aba-item', 'arquivo': ALL}, 'n_clicks'),
         Input({'type': 'botao-fechar-aba', 'arquivo': ALL}, 'n_clicks'),
+        Input({'type': 'arvore-abrir', 'id': ALL}, 'n_clicks'),
+        Input({'type': 'arvore-excluir', 'id': ALL}, 'n_clicks'),
         State('aba-ativa-store', 'data'),
         State('modo-nova-analise-store', 'data'),
+        State('arvore-versao-store', 'data'),
         prevent_initial_call=True,
     )
-    def gerenciar_abas(_c_item, _c_fechar, aba_ativa, modo_calculadora_ativo):
+    def gerenciar_abas(_c_item, _c_fechar, _c_abrir, _c_excluir, aba_ativa, modo_calculadora_ativo, versao):
         gatilho_id = processar_cliques_padrao(ctx.inputs_list)
         if gatilho_id is None:
             raise PreventUpdate
@@ -71,24 +78,50 @@ def registrar_callbacks_abas(app, estado):
         tipo = gatilho_id.get('type')
         arquivo_alvo = gatilho_id.get('arquivo')
 
-        if tipo == 'botao-fechar-aba':
-            estado.remover_arquivo(arquivo_alvo)
-            if aba_ativa == arquivo_alvo:
-                # A aba fechada era a ativa — escolhe a última restante
-                # (ou None, se não sobrar nenhuma).
-                restantes = list(estado.arquivos.keys())
-                aba_ativa = restantes[-1] if restantes else None
-        elif tipo == 'aba-item':
-            aba_ativa = arquivo_alvo
-        else:
-            raise PreventUpdate
+        mensagem = None
+
+        def so_mensagem(feedback):
+            # Nada muda nas abas nem nos modos ligados; a árvore é redesenhada.
+            return (no_update, feedback) + (no_update,) * 19 + ((versao or 0) + 1,)
+
+        try:
+            if tipo == 'botao-fechar-aba':
+                # Fecha só a visualização: o arquivo continua no projeto.
+                estado.remover_arquivo(arquivo_alvo)
+            elif tipo == 'aba-item':
+                aba_ativa = arquivo_alvo
+            elif tipo == 'arvore-abrir':
+                if estado.aba_do_id(gatilho_id['id']) == aba_ativa and aba_ativa is not None:
+                    raise PreventUpdate          # já está na tela
+                aba_ativa = estado.abrir_do_projeto(gatilho_id['id'])
+            elif tipo == 'arvore-excluir':
+                estava_aberto = estado.aba_do_id(gatilho_id['id']) is not None
+                nome = estado.excluir_do_projeto(gatilho_id['id'])
+                mensagem = Feedback.info(
+                    f"'{nome}' foi para a Lixeira. Dá para restaurar por {DIAS_NA_LIXEIRA} dias.")
+                if not estava_aberto:
+                    return so_mensagem(mensagem)
+            else:
+                raise PreventUpdate
+        except (ErroDeProjeto, ErroAoAbrir) as erro:
+            return so_mensagem(Feedback.erro(str(erro)))
+        except OSError:
+            return so_mensagem(Feedback.erro('Não foi possível gravar o projeto. A aba continua aberta.'))
+
+        if aba_ativa not in estado.arquivos:
+            # A aba fechada era a ativa — escolhe a última restante
+            # (ou None, se não sobrar nenhuma).
+            aba_ativa = next(reversed(estado.arquivos), None)
 
         # Trocar/fechar aba cancela a "próxima instrução" pendente de uma
         # mensagem temporária da aba anterior (Feedback.manter()).
-        if estado.arquivos:
+        if mensagem is not None:
+            feedback = mensagem
+        elif estado.arquivos:
             feedback = Feedback.manter()
         else:
-            feedback = Feedback.instrucao('Nenhum arquivo aberto. Carregue um arquivo pra começar.')
+            feedback = Feedback.instrucao('Nenhum arquivo aberto. Abra um em Arquivos do projeto, '
+                                          'na barra da esquerda, ou carregue um novo.')
 
         # A área central precisa refletir o estado de VERDADE da nova
         # aba ativa — se ela já tinha um gráfico gerado antes (o
@@ -130,7 +163,7 @@ def registrar_callbacks_abas(app, estado):
                 # Trocar/fechar aba muda qual arquivo é "o ativo": info, badge
                 # e popup do rodapé precisam refletir a NOVA aba.
                 *obter_estado_rodape(estado, aba_ativa),
-                modo_novo, classe_botao_calc, estilo_area_calc, estilo_area_edicao)
+                modo_novo, classe_botao_calc, estilo_area_calc, estilo_area_edicao, no_update)
 
     @app.callback(
         Output('container-abas-chrome', 'children', allow_duplicate=True),
@@ -148,6 +181,7 @@ def registrar_callbacks_abas(app, estado):
         # ativo — sem isto, trocar de aba com o modo 'Nova Análise'
         # ligado deixava o painel de edição mostrando as colunas do
         # arquivo ANTERIOR, mesmo já estando noutra aba.
+        estado.aba_ativa = aba_ativa
         botoes_calculadora = no_update
         if modo_calculadora_ativo:
             botoes_calculadora = renderizar_calculadora_botoes(estado, aba_ativa)

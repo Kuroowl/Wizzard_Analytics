@@ -162,7 +162,7 @@ def situacao(estado, selecao, nome, rotulo_eixo, sinc_painel=None):
         problema = 'Destaque dados de pelo menos 2 arquivos.'
     elif not nome:
         problema = 'Dê um nome ao arquivo novo.'
-    elif nome in estado.arquivos:
+    elif estado.nome_em_uso(nome):
         problema = f"Já existe uma aba chamada '{nome}'."
     else:
         problema = None

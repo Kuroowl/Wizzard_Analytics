@@ -660,6 +660,15 @@ def registrar_callbacks_nova_amostragem(app, estado):
                     feedback = Feedback.sucesso(
                         f"'{canal.rotulo}' está em Análises do arquivo (menu da esquerda): "
                         'clique nela para pôr no gráfico.')
+                    try:
+                        nome_novo = estado.guardar_analise(aba_ativa, canal.nome)
+                    except (ValueError, OSError) as erro:
+                        feedback = Feedback.erro(f"'{canal.rotulo}' está em Análises do arquivo, mas não deu para "
+                                                 f"criar o arquivo dela: {erro}")
+                    else:
+                        if nome_novo:
+                            feedback = Feedback.sucesso(
+                                f"Arquivo '{nome_novo}' criado no projeto.")
             elif acao == 'excluir' and arquivo.canais_da_cadeia(id_no) and confirmando != id_no:
                 canais = arquivo.canais_da_cadeia(id_no)
                 nomes = ', '.join(f"'{c.rotulo}'" for c in canais)

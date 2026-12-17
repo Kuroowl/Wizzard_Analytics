@@ -1,0 +1,139 @@
+/* Árvore de arquivos do projeto: barra estreita na borda esquerda + painel */
+
+.barra-lateral {
+  flex: 0 0 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 6px;
+  background: var(--cor-superficie-escura);
+}
+
+.barra-lateral-btn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cor-texto-claro);
+  opacity: 0.7;
+  cursor: pointer;
+  transition: background 0.12s, opacity 0.12s;
+}
+
+.barra-lateral-btn .toolbar-icone { background-color: currentColor; }
+.barra-lateral-btn:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); }
+.barra-lateral-btn.ativo { opacity: 1; background: var(--cor-accent); }
+
+.arvore-painel {
+  display: none;
+  flex: 0 0 230px;
+  min-width: 0;
+  height: 100%;
+  flex-direction: column;
+  background: var(--cor-fundo);
+  border-right: 1px solid var(--cor-borda);
+}
+
+.arvore-painel.aberta { display: flex; }
+
+.arvore-titulo {
+  flex: 0 0 auto;
+  padding: 10px 14px 8px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.arvore-lista {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 6px 12px 6px;
+}
+
+.arvore-lista .sidebar-secao-titulo { margin-top: 12px; padding: 0 8px; }
+
+.arvore-simbolo { margin-right: 6px; }
+
+/* Aberto numa aba: texto mais forte. O da aba ativa: fundo. */
+.arvore-item { color: var(--cor-texto-mudo); }
+.arvore-item.aberto { color: var(--cor-texto-escuro); }
+.arvore-item.ativo { background: var(--cor-accent-suave); }
+
+.arvore-vazia {
+  padding: 12px 8px;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--cor-texto-mudo);
+}
+
+/* --- Lixeira (pé do painel) --- */
+.lixeira {
+  flex: 0 0 auto;
+  max-height: 50%;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--cor-borda);
+}
+
+.lixeira-btn {
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  padding: 9px 14px;
+  text-align: left;
+  font-family: var(--fonte-ui);
+  font-size: 12px;
+  color: var(--cor-texto-mudo);
+  cursor: pointer;
+}
+
+.lixeira-btn:hover, .lixeira.aberta .lixeira-btn { color: var(--cor-texto-escuro); background: rgba(0, 0, 0, 0.035); }
+
+.lixeira-lista { min-height: 0; overflow-y: auto; padding: 0 6px; }
+.lixeira.aberta .lixeira-lista { padding-bottom: 8px; }
+
+.lixeira-item {
+  display: flex;
+  flex-wrap: wrap;              /* nome na 1ª linha; prazo e botão na 2ª */
+  align-items: center;
+  gap: 2px 8px;
+  padding: 5px 8px;
+  font-family: var(--fonte-dado);
+  font-size: 12px;
+  color: var(--cor-texto-mudo);
+}
+
+.lixeira-item .canal-rotulo { flex: 1 1 100%; }
+.lixeira-dias { flex: 1 1 auto; font-size: 10px; }
+
+.lixeira-restaurar {
+  flex: 0 0 auto;
+  border: 1px solid var(--cor-borda);
+  border-radius: 4px;
+  background: #fff;
+  padding: 2px 6px;
+  font-family: var(--fonte-ui);
+  font-size: 10px;
+  color: var(--cor-texto-escuro);
+  cursor: pointer;
+}
+
+.lixeira-restaurar:hover { border-color: var(--cor-accent); }
+
+/* Durante 'Aparar/Excluir dados' a sidebar fica inativa; a árvore também
+   (trocar de arquivo no meio da seleção não faz sentido). */
+.corpo:has(> .sidebar.area-inativa-selecao) > :is(.barra-lateral, .arvore-painel) {
+  opacity: 0.7;
+  filter: blur(2px);
+  pointer-events: none;
+}
+
+/* --- nome do projeto e 'Salvo', na barra de menu --- */
+.menubar-projeto { margin-left: auto; opacity: 0.85; }
+.menubar-salvo { min-width: 110px; font-size: 11px; opacity: 0.6; }
+.menubar-salvo.erro { opacity: 1; color: #F2A65A; font-weight: 600; }

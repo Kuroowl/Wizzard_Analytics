@@ -182,10 +182,10 @@ class TestEstado(unittest.TestCase):
         estado.adicionar_arquivo('b.csv', pd.DataFrame({'t': [0.0, 1.0], 'p': [3.0, 4.0]}))
         a, b = estado.arquivos['a.csv'], estado.arquivos['b.csv']
         nome = estado.nome_livre('a.csv')
-        self.assertEqual(nome, 'a.csv (2)')
+        self.assertEqual(nome, 'a (2).csv')
         d = fundir(nome, [EscolhaFusao(a, colunas=['p'], eixo_x='t'), EscolhaFusao(b, colunas=['p'], eixo_x='t')])
         estado.adicionar_arquivo_fundido(d)
-        self.assertIs(estado.arquivos['a.csv (2)'], d)
+        self.assertIs(estado.arquivos['a (2).csv'], d)
         with self.assertRaisesRegex(ValueError, 'Já existe'):
             estado.adicionar_arquivo_fundido(d)
 

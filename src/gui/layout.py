@@ -1,10 +1,13 @@
 from dash import dcc, html
 
 from src.gui.amostragem import renderizar_amostragem_barra
+from src.gui.analises import renderizar_analises_da_aba_ativa
+from src.gui.arvore_arquivos import montar_barra_arquivos
 from src.gui.components import icone_colorido
 from src.gui.fusao import renderizar_area_fundir, renderizar_painel_fundir
 from src.gui.renderizadores import (
-    renderizar_area_grafico, renderizar_painel_direito_padrao,
+    renderizar_abas_estilo_chrome, renderizar_area_grafico, renderizar_colunas_da_aba_ativa,
+    renderizar_grafico_com_fechar, renderizar_painel_direito_padrao, renderizar_selecao_eixos,
 )
 from src.gui.rodape import montar_rodape
 
@@ -12,20 +15,27 @@ from src.gui.rodape import montar_rodape
 def montar_layout(estado):
     """
     Monta a árvore de componentes do app. Os estados iniciais de habilitação
-    dos botões são calculados a partir de 'estado' (em vez de fixos), pra
-    ficar consistente mesmo no caso raro de a app já nascer com arquivos
-    carregados.
+    dos botões são calculados a partir de 'estado' (em vez de fixos): a
+    página é montada a cada carregamento, com as abas do projeto como
+    estavam — é assim que o F5 volta ao mesmo ponto. Os modos (Nova Análise,
+    Nova Amostragem, Merge) voltam desligados.
     """
+    aba_ativa = estado.aba_ativa if estado.aba_ativa in estado.arquivos else None
+    arquivo_ativo = estado.arquivos.get(aba_ativa)
     sem_arquivo = len(estado.arquivos) == 0
     menos_de_2_arquivos = len(estado.arquivos) < 2
-    # 'sem_grafico' aqui é só pro estado INICIAL da toolbar (não há aba
-    # ativa ainda nesse ponto do carregamento da página) — os callbacks
-    # depois disso sempre olham o gráfico da ABA ATIVA especificamente
-    # (ver estados_toolbar em callbacks.py), nunca "algum arquivo".
-    sem_grafico = not estado.algum_arquivo_com_grafico()
+    # Mesmos critérios de estados_toolbar (src/callbacks/_comum.py).
+    sem_grafico = not (arquivo_ativo and arquivo_ativo.grafico_gerado)
 
     return html.Div(className='app-shell', children=[
-        dcc.Store(id='aba-ativa-store', data=None),
+        dcc.Store(id='aba-ativa-store', data=aba_ativa),
+        # Árvore de arquivos (src/callbacks/arvore_arquivos.py): painel aberto
+        # (guardado no navegador), arquivo sendo renomeado (id), Lixeira
+        # aberta, e um contador que pede para redesenhá-la.
+        dcc.Store(id='arvore-aberta-store', data=False, storage_type='local'),
+        dcc.Store(id='arvore-edicao-store', data=None),
+        dcc.Store(id='lixeira-aberta-store', data=False),
+        dcc.Store(id='arvore-versao-store', data=0),
         # Espelha 'edicao-curva-dado'.value. Existe sempre (diferente do
         # dropdown, que só nasce quando o painel de edição está aberto) —
         # é isso que permite ler a curva em edição como State em callbacks
@@ -138,6 +148,10 @@ def montar_layout(estado):
             html.Span('Arquivo', className='menubar-item'),
             html.Span('Editar', className='menubar-item'),
             html.Span('Ajuda', className='menubar-item'),
+            html.Span(estado.projeto.info.titulo if estado.projeto else '', className='menubar-projeto'),
+            # Escrito pelo navegador a cada resposta (cabeçalho X-Salvo, ver
+            # scripts_js.py e src/gui/sessoes.py).
+            html.Span(id='menubar-salvo', className='menubar-salvo'),
         ]),
 
         html.Div(className='toolbar', children=[
@@ -290,10 +304,13 @@ def montar_layout(estado):
 
         html.Div(className='corpo', children=[
 
+            *montar_barra_arquivos(estado),
+
             html.Div(id='sidebar-principal', className='sidebar', children=[
                 html.Div(className='abas-wrapper', children=[
                     html.Button('‹', id='aba-nav-esquerda', className='aba-nav-btn', n_clicks=0),
-                    html.Div(id='container-abas-chrome', className='tabs-chrome-container'),
+                    html.Div(id='container-abas-chrome', className='tabs-chrome-container',
+                             children=renderizar_abas_estilo_chrome(estado, aba_ativa)),
                     html.Button('›', id='aba-nav-direita', className='aba-nav-btn', n_clicks=0),
                 ]),
                 # Slots de atribuição manual de eixo X/Y do botão
@@ -308,13 +325,15 @@ def montar_layout(estado):
                 # abaixo). Fica ACIMA da lista de colunas de propósito:
                 # é o primeiro lugar que o olho encontra, antes das
                 # colunas ainda não atribuídas.
-                html.Div(id='selecao-eixos-container'),
+                html.Div(id='selecao-eixos-container', children=renderizar_selecao_eixos(estado, aba_ativa)),
                 html.Div('Dados do arquivo:', className='sidebar-secao-titulo'),
-                html.Div(id='lista-canais-aba', className='menu-canais-container'),
+                html.Div(id='lista-canais-aba', className='menu-canais-container',
+                         children=renderizar_colunas_da_aba_ativa(estado, aba_ativa)),
                 # 'Análises do arquivo:' — análises da Nova Amostragem que
                 # viraram canal (Add). Some quando não há nenhuma. Ver
                 # src/gui/analises.py e src/callbacks/analises.py.
-                html.Div(id='lista-analises-aba', className='menu-analises-container'),
+                html.Div(id='lista-analises-aba', className='menu-analises-container',
+                         children=renderizar_analises_da_aba_ativa(estado, aba_ativa)),
             ]),
 
             html.Div(id='divisor-resize', className='divisor-resize'),
@@ -362,7 +381,8 @@ def montar_layout(estado):
                         children=html.Div(
                             id='container-grafico',
                             className='area-grafico-container',
-                            children=renderizar_area_grafico(estado),
+                            children=(renderizar_area_grafico(estado) if sem_grafico
+                                      else renderizar_grafico_com_fechar(arquivo_ativo.figura)),
                         ),
                     ),
                 ]),
@@ -394,13 +414,13 @@ def montar_layout(estado):
                 html.Div(
                     id='painel-direito-conteudo',
                     className='painel-direito-conteudo',
-                    children=renderizar_painel_direito_padrao(disabled=True),
+                    children=renderizar_painel_direito_padrao(disabled=sem_grafico),
                 ),
                 html.Button(
                     '🎨 Iniciar edição',
                     id='iniciar-edicao',
                     className='botao-iniciar-edicao',
-                    disabled=True,
+                    disabled=sem_grafico,
                     n_clicks=0,
                 ),
                 # Camada do "modo Nova Análise" — cobre '#painel-direito'
@@ -429,5 +449,5 @@ def montar_layout(estado):
         ]),
 
         # --- Rodapé: montado por src/gui/rodape.py (dono da apresentação) ---
-        montar_rodape(estado),
+        montar_rodape(estado, aba_ativa),
     ])

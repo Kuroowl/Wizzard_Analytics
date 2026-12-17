@@ -14,6 +14,7 @@ from src.gui.rodape import registrar_callbacks_rodape
 from src.callbacks.abas import registrar_callbacks_abas
 from src.callbacks.analises import registrar_callbacks_analises
 from src.callbacks.arquivos import registrar_callbacks_arquivos
+from src.callbacks.arvore_arquivos import registrar_callbacks_arvore_arquivos
 from src.callbacks.canais import registrar_callbacks_canais
 from src.callbacks.corte import registrar_callbacks_corte
 from src.callbacks.edicao import registrar_callbacks_edicao
@@ -26,8 +27,8 @@ from src.callbacks.nova_analise import registrar_callbacks_nova_analise
 def registrar_callbacks(app, estado):
     """
     Registra todos os callbacks do app. Recebe 'app' (pra decorar com
-    @app.callback) e 'estado' (o EstadoApp global, compartilhado com
-    layout.py) — este módulo não decide qual app instanciar nem qual
+    @app.callback) e 'estado' (o EstadoApp do projeto de cada pedido, ver
+    src/gui/sessoes.py) — este módulo não decide qual app instanciar nem qual
     estado usar, só liga os dois.
     """
     # A mensagem do mago tem um único dono (src/gui/rodape.py). Os
@@ -36,6 +37,7 @@ def registrar_callbacks(app, estado):
 
     registrar_callbacks_arquivos(app, estado)
     registrar_callbacks_abas(app, estado)
+    registrar_callbacks_arvore_arquivos(app, estado)
     registrar_callbacks_grafico(app, estado)
     registrar_callbacks_canais(app, estado)
     registrar_callbacks_analises(app, estado)

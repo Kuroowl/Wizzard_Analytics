@@ -137,9 +137,10 @@ def _linha_canal_lateral(arquivo, aba_ativa, coluna, id_type_rotulo, titulo_rotu
         # bruto do arquivo original".
         canal = arquivo.canais.get(coluna)
         if canal is not None and canal.origem == ORIGEM_ANALISE:
-            # Arquivo fundido: análise importada (par x', y' de outro arquivo).
+            # Arquivo fundido: análise importada (par x', y' de outro arquivo);
+            # ou o arquivo criado pelo Add to file.
             conteudo_botao = [html.Span('◆', className='canal-analise-marcador'), rotulo]
-            titulo = f"Análise importada{' (' + canal.formula + ')' if canal.formula else ''}. {titulo_rotulo}"
+            titulo = f"Análise{' (' + canal.formula + ')' if canal.formula else ''}. {titulo_rotulo}"
         elif calculado:
             conteudo_botao = [html.Span('ƒ', className='canal-calculado-marcador'), rotulo]
             titulo = f"Calculado: {arquivo.canais[coluna].formula or ''}"
@@ -352,7 +353,9 @@ def renderizar_area_grafico(estado):
       dispara a plotagem — os outros 5 esperam você implementar depois)
     """
     if not estado.arquivos:
-        return html.Div('Carregue um arquivo para começar.', className='area-grafico-vazia')
+        tem_fechados = estado.projeto is not None and bool(estado.projeto.arquivos())
+        return html.Div('Abra um dos arquivos do projeto ou carregue um novo.' if tem_fechados
+                        else 'Carregue um arquivo para começar.', className='area-grafico-vazia')
 
     opcoes = []
     for i, nome_icone in enumerate(ICONES_OPCOES_GRAFICO, start=1):

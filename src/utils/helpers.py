@@ -1,14 +1,26 @@
 import base64
+import binascii
 import os
 import tempfile
 
 from src.core.extractor import carregar_dados
 
 
-def carregar_dados_de_upload(content_string, nome_arquivo):
+def conteudo_do_upload(content_string) -> bytes:
     """
-    Recebe o conteúdo de um arquivo vindo do dcc.Upload do Dash (string
-    'data:<mediatype>;base64,<dados>') e devolve (df, avisos, info):
+    Os bytes do arquivo enviado, a partir do que o dcc.Upload do Dash manda
+    (string 'data:<mediatype>;base64,<dados>').
+    """
+    try:
+        _, dados_codificados = content_string.split(',', 1)
+        return base64.b64decode(dados_codificados)
+    except (ValueError, binascii.Error):
+        raise ValueError("Formato de upload inesperado (esperava 'data:...;base64,...').") from None
+
+
+def carregar_dados_de_bytes(conteudo_bytes, nome_arquivo):
+    """
+    Lê o conteúdo de um TXT/CSV e devolve (df, avisos, info):
       - df: o DataFrame carregado;
       - avisos: lista de avisos de sanitização (cabeçalho/colunas/NaN),
         pra alimentar a caixinha de alerta do rodapé;
@@ -18,16 +30,9 @@ def carregar_dados_de_upload(content_string, nome_arquivo):
     O extractor.carregar_dados espera um CAMINHO de arquivo em disco (ele
     reabre o arquivo várias vezes: uma pra detectar encoding, outra pra
     achar o cabeçalho, etc.) — então gravamos num arquivo TEMPORÁRIO só
-    pelo tempo do processamento e apagamos logo em seguida. Nada fica
-    salvo no servidor além da duração desta chamada.
+    pelo tempo do processamento e apagamos logo em seguida. (Quem guarda o
+    original é o projeto, ver src/core/projeto.py.)
     """
-    try:
-        _, dados_codificados = content_string.split(',', 1)
-    except ValueError:
-        raise ValueError("Formato de upload inesperado (esperava 'data:...;base64,...').")
-
-    conteudo_bytes = base64.b64decode(dados_codificados)
-
     sufixo = os.path.splitext(nome_arquivo)[1] or '.txt'
     arquivo_temp = tempfile.NamedTemporaryFile(suffix=sufixo, delete=False)
     try:

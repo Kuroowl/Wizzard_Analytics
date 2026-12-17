@@ -139,7 +139,7 @@ def registrar_callbacks_fusao(app, estado):
 
         selecao = selecao_normalizada(estado, selecao)
         nome = (nome or '').strip()
-        if not nome or nome in estado.arquivos:
+        if not nome or estado.nome_em_uso(nome):
             nome = estado.nome_livre(NOME_PADRAO)
         opcoes, base = opcoes_base(selecao, sinc[1])
         sinc = _sinc(sinc[0], base, *sinc[2:])
@@ -383,8 +383,8 @@ def registrar_callbacks_fusao(app, estado):
         selecao = selecao_normalizada(estado, selecao)
         nome = (nome or '').strip()
         try:
-            if nome in estado.arquivos:
-                raise ValueError(f"Já existe uma aba chamada '{nome}'.")
+            if nome and estado.nome_em_uso(nome):
+                raise ValueError(f"já existe um arquivo chamado '{nome}' no projeto.")
             novo = fundir(nome, escolhas_da_selecao(estado, selecao), rotulo_eixo,
                           sincronia=sincronia_do_painel(_sinc(*sinc)))
             estado.adicionar_arquivo_fundido(novo)
