@@ -222,7 +222,7 @@ class TestDisco(CasoComPasta):
         ps.salvar_arquivo(a, self.pasta)
         antes = self.tabelas()
         a.preferencias.preferencias_do_canal('p').cor = '#00ff00'
-        with mock.patch.object(ps, '_gravar_com_seguranca', wraps=ps._gravar_com_seguranca) as gravar:
+        with mock.patch.object(ps, 'gravar_com_seguranca', wraps=ps.gravar_com_seguranca) as gravar:
             ps.salvar_arquivo(a, self.pasta)
         self.assertEqual([os.path.basename(c.args[0]) for c in gravar.call_args_list], [ps.NOME_ESTADO])
         self.assertEqual(self.tabelas(), antes)
@@ -241,13 +241,13 @@ class TestDisco(CasoComPasta):
         a = ensaio()
         ps.salvar_arquivo(a, self.pasta)
         a.cortar_dados('t', 2, 8)
-        original = ps._gravar_com_seguranca
+        original = ps.gravar_com_seguranca
 
         def falhar_no_estado(caminho, conteudo):
             if caminho.endswith(ps.NOME_ESTADO):
                 raise OSError('disco cheio')
             original(caminho, conteudo)
-        with mock.patch.object(ps, '_gravar_com_seguranca', falhar_no_estado), self.assertRaises(OSError):
+        with mock.patch.object(ps, 'gravar_com_seguranca', falhar_no_estado), self.assertRaises(OSError):
             ps.salvar_arquivo(a, self.pasta)
         self.assertEqual(len(ps.abrir_arquivo(self.pasta).df_editado), 201)
 

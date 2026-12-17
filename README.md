@@ -99,6 +99,7 @@ Wizzard_Analytics/
     │   ├── derivados.py           # Nova Amostragem: Serie (x/y com tamanho próprio) e árvore de proveniência
     │   ├── extractor.py           # Leitura e limpeza de TXT/CSV
     │   ├── persistencia.py        # Salvar um arquivo numa pasta e reabrir igual (JSON + Parquet)
+    │   ├── projeto.py             # Projetos: criar, listar, renomear, excluir, e os arquivos de cada um (SQLite + pastas)
     │   ├── rotulos.py             # Rótulo exibido -> nome interno de coluna
     │   ├── operations/
     │   │   ├── calculadora.py     # Avaliação de expressões da Nova Análise
@@ -112,6 +113,7 @@ Wizzard_Analytics/
     │       └── plotter.py         # Construção da figura Plotly e aplicação das preferências
     │
     └── utils/
+        ├── config.py              # Pasta dos dados no servidor (variável WIZZARD_DADOS)
         └── helpers.py             # Upload do Dash -> arquivo temporário -> extractor
 
 tests/                             # Testes do core (unittest, sem Dash)
@@ -199,4 +201,5 @@ Botões que nascem dentro de listas reconstruídas por callbacks (canais, abas, 
    * ✅ 5.11 Erros das análises liga/desliga: ícones σ (faixa) e EP (barras de erro padrão) na linha da análise, também nas análises importadas do fundido.
 6. ⏳ Projetos (branch `projetos`): tela de projetos, gravação automática, árvore de arquivos, Salvar gráfico, exportar e login.
    * ✅ 6.1 Core: salvar um arquivo numa pasta e reabrir igual — dados originais e editados, canais, análises, árvore (com ⚠/Recalcular), estilos e arquivos fundidos. `arquivo.json` + tabelas em Parquet com o código do conteúdo como nome: só se grava o que mudou, e uma gravação interrompida não estraga a anterior. Ainda sem tela. Dependência nova: `pyarrow`.
+   * ✅ 6.2 Core: projetos por usuário (criar, listar com busca, renomear, excluir/restaurar) e os arquivos de cada projeto (dados e gráficos), com o TXT/CSV enviado guardado byte a byte. Tudo numa pasta fora do código (`WIZZARD_DADOS`; sem ela, `~/wizzard_dados`): é a pasta do backup. Ainda sem tela.
 7. ⏳ Revisar arquitetura: `allow_duplicate`, renderização excessiva, cache do gráfico.

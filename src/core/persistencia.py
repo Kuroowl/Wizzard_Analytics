@@ -173,7 +173,7 @@ class _Gravador:
             self.usadas.add(codigo)
             caminho = _caminho_tabela(self.pasta, codigo)
             if not os.path.exists(caminho):
-                _gravar_com_seguranca(caminho, conteudo)
+                gravar_com_seguranca(caminho, conteudo)
         return codigo
 
     def serie(self, serie: Serie) -> str:
@@ -202,7 +202,7 @@ def _caminho_tabela(pasta, codigo):
     return os.path.join(pasta, PASTA_TABELAS, f'{codigo}.parquet')
 
 
-def _gravar_com_seguranca(caminho, conteudo: bytes) -> None:
+def gravar_com_seguranca(caminho, conteudo: bytes) -> None:
     """
     Grava ao lado e só então troca: quem lê vê o arquivo antigo ou o novo
     inteiro, nunca um pedaço.
@@ -234,7 +234,7 @@ def salvar_arquivo(arquivo: Arquivo, pasta) -> None:
     gravador = _Gravador(pasta)
     estado = _estado(arquivo, gravador)
     texto = json.dumps(estado, ensure_ascii=False, indent=1)
-    _gravar_com_seguranca(os.path.join(pasta, NOME_ESTADO), texto.encode('utf-8'))
+    gravar_com_seguranca(os.path.join(pasta, NOME_ESTADO), texto.encode('utf-8'))
     _remover_tabelas_sem_uso(pasta, gravador.usadas)
 
 
