@@ -36,15 +36,44 @@ import pandas as pd
 # Serie
 # ============================================================================
 
+# Os dois erros que uma análise pode ter (ver Serie) — cada um com o seu
+# ícone liga/desliga na lista lateral. Ordem = ordem dos ícones.
+ERRO_SIGMA = 'sigma'
+ERRO_PADRAO = 'erro_padrao'
+TIPOS_DE_ERRO = (ERRO_SIGMA, ERRO_PADRAO)
+
+
+def erros_da_serie(serie) -> list:
+    """Os erros que a série tem, na ordem dos ícones."""
+    return [t for t in TIPOS_DE_ERRO if getattr(serie, t, None) is not None]
+
+
+def erros_visiveis_padrao(operacao: str | None, serie) -> set:
+    """
+    Qual erro nasce ligado no Add to file: a média entre curvas mostra o
+    erro padrão (é a incerteza da média, o que se compara entre curvas); o
+    resto mostra o σ (a média móvel sempre mostrou a dispersão da janela).
+    """
+    existentes = erros_da_serie(serie)
+    preferido = ERRO_PADRAO if operacao == 'media_curvas' else ERRO_SIGMA
+    if preferido in existentes:
+        return {preferido}
+    return set(existentes[:1])
+
+
 @dataclass(frozen=True, eq=False)
 class Serie:
     """
-    Pares (x, y) com tamanho próprio, ordenados por x. 'sigma' (opcional)
-    é a incerteza de cada y — ex: desvio padrão da janela na média móvel.
+    Pares (x, y) com tamanho próprio, ordenados por x. Opcionais, para cada
+    y: 'sigma' — o desvio padrão (dispersão: dos pontos da janela na média
+    móvel, das curvas na média entre curvas) — e 'erro_padrao' — a
+    incerteza da própria média (σ/√N, com σ amostral). Ponto sem erro
+    calculável (N = 1): NaN.
     """
     x: np.ndarray
     y: np.ndarray
     sigma: np.ndarray | None = None
+    erro_padrao: np.ndarray | None = None
 
     def __post_init__(self):
         x = np.asarray(self.x, dtype=float)
@@ -53,11 +82,13 @@ class Serie:
             raise ValueError(f'x e y precisam ser vetores do mesmo tamanho ({x.shape} != {y.shape}).')
         object.__setattr__(self, 'x', x)
         object.__setattr__(self, 'y', y)
-        if self.sigma is not None:
-            sigma = np.asarray(self.sigma, dtype=float)
-            if sigma.shape != x.shape:
-                raise ValueError('sigma precisa ter o mesmo tamanho de x e y.')
-            object.__setattr__(self, 'sigma', sigma)
+        for nome in ('sigma', 'erro_padrao'):
+            valor = getattr(self, nome)
+            if valor is not None:
+                valor = np.asarray(valor, dtype=float)
+                if valor.shape != x.shape:
+                    raise ValueError(f'{nome} precisa ter o mesmo tamanho de x e y.')
+                object.__setattr__(self, nome, valor)
 
     def __len__(self):
         return len(self.x)
@@ -149,6 +180,8 @@ class CanalDerivado:
     formula     expressão da calculadora que gerou/editou o par (auditoria)
     x_editado   o x' foi reescrito pela calculadora: pode não corresponder
                 mais ao X de origem (o mago avisa; o par continua plotável)
+    erros_visiveis  quais erros da série (σ, erro padrão) estão ligados no
+                gráfico — os ícones liga/desliga da lista lateral
     """
     nome: str
     rotulo: str
@@ -158,6 +191,7 @@ class CanalDerivado:
     no_origem: str | None = None
     formula: str | None = None
     x_editado: bool = False
+    erros_visiveis: set = field(default_factory=set)
 
     @property
     def vinculado(self) -> bool:

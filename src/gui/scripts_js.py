@@ -881,7 +881,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     iniciarBarraCarregamentoRodape();
 
-    function iniciarBarraCarregamentoToolbar() {
+    function iniciarBarraCarregamentoToolbar(idPrompt, idBarra) {
+        // Serve aos dois prompts da toolbar: o 'Confirmar seleção?' do
+        // Aparar/Excluir e o aviso do mago no Merge (mesmo surgimento).
         // MESMO padrão VISUAL da barra do rodapé (iniciarBarraCarregamentoRodape,
         // logo acima — reaproveita literalmente as classes 'rodape-
         // carregando'/'rodape-concluido' e a keyframe 'rodape-progresso-
@@ -912,8 +914,8 @@ document.addEventListener('DOMContentLoaded', function () {
         // a barra puxa o olhar do usuário pra cima ANTES dele ler a
         // pergunta, não ao mesmo tempo.
         function tentar() {
-            var prompt = document.getElementById('toolbar-confirmacao-corte');
-            var barra = document.getElementById('toolbar-confirmacao-progresso');
+            var prompt = document.getElementById(idPrompt);
+            var barra = document.getElementById(idBarra);
             var conteudo = prompt && prompt.querySelector('.toolbar-confirmacao-conteudo');
             if (!prompt || !barra || !conteudo) {
                 setTimeout(tentar, 300);
@@ -991,7 +993,8 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         tentar();
     }
-    iniciarBarraCarregamentoToolbar();
+    iniciarBarraCarregamentoToolbar('toolbar-confirmacao-corte', 'toolbar-confirmacao-progresso');
+    iniciarBarraCarregamentoToolbar('toolbar-pergunta-fundir', 'toolbar-pergunta-fundir-progresso');
 });
 </script>
 """

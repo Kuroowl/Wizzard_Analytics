@@ -15,11 +15,12 @@ from dash.exceptions import PreventUpdate
 
 from src.callbacks._comum import processar_cliques_padrao
 from src.core.plotting.plotter import construir_figura_serie_temporal
+from src.core.derivados import ERRO_SIGMA
 from src.gui.analises import renderizar_analises_da_aba_ativa
 from src.gui.feedback import Feedback, saida_feedback
 from src.gui.renderizadores import (
-    renderizar_calculadora_botoes, renderizar_grafico_com_fechar, renderizar_painel_edicao,
-    renderizar_selecao_eixos,
+    renderizar_calculadora_botoes, renderizar_colunas_da_aba_ativa, renderizar_grafico_com_fechar,
+    renderizar_painel_edicao, renderizar_selecao_eixos,
 )
 
 
@@ -115,6 +116,47 @@ def registrar_callbacks_analises(app, estado):
         return (renderizar_analises_da_aba_ativa(estado, aba, em_edicao),
                 renderizar_selecao_eixos(estado, aba, analise_em_edicao=em_edicao), area_grafico, em_edicao,
                 feedback, teclado, painel_edicao)
+
+    # ------------------------------------------------------------------
+    # Ícones σ / EP (liga/desliga o erro no gráfico). Valem para as
+    # análises (lista e caixa Y:) e para as análises importadas de um
+    # arquivo fundido (colunas): redesenha as três listas e, se havia
+    # gráfico na tela, o gráfico.
+    # ------------------------------------------------------------------
+    @app.callback(
+        Output('lista-analises-aba', 'children', allow_duplicate=True),
+        Output('lista-canais-aba', 'children', allow_duplicate=True),
+        Output('selecao-eixos-container', 'children', allow_duplicate=True),
+        Output('container-grafico', 'children', allow_duplicate=True),
+        saida_feedback('erros'),
+        Input({'type': 'botao-erro', 'arquivo': ALL, 'canal': ALL, 'erro': ALL}, 'n_clicks'),
+        State('analise-em-edicao-store', 'data'),
+        State('canal-em-edicao-store', 'data'),
+        prevent_initial_call=True,
+    )
+    def alternar_erro_lateral(_cliques, analise_em_edicao, canal_em_edicao):
+        gatilho = processar_cliques_padrao(ctx.inputs_list)
+        if gatilho is None:
+            raise PreventUpdate
+        aba, nome, tipo = gatilho.get('arquivo'), gatilho.get('canal'), gatilho.get('erro')
+        arquivo = estado.arquivos.get(aba)
+        if arquivo is None or tipo not in arquivo.erros_do_canal(nome):
+            raise PreventUpdate
+        tinha_grafico = arquivo.grafico_gerado
+        ligado = arquivo.alternar_erro(nome, tipo)
+        rotulo = arquivo.canal_derivado(nome).rotulo if nome in arquivo.canais_derivados else arquivo.rotulo(nome)
+        qual = 'σ (faixa)' if tipo == ERRO_SIGMA else 'Erro padrão (barras)'
+        feedback = Feedback.info(f"{qual} de '{rotulo}': {'ligado' if ligado else 'desligado'}.")
+        area_grafico = no_update
+        if tinha_grafico:
+            fig = construir_figura_serie_temporal(estado, aba)
+            arquivo.figura = fig
+            area_grafico = renderizar_grafico_com_fechar(fig)
+        return (renderizar_analises_da_aba_ativa(estado, aba, analise_em_edicao),
+                renderizar_colunas_da_aba_ativa(estado, aba, canal_em_edicao),
+                renderizar_selecao_eixos(estado, aba, canal_em_edicao=canal_em_edicao,
+                                         analise_em_edicao=analise_em_edicao),
+                area_grafico, feedback)
 
     # ------------------------------------------------------------------
     # O ⚠ de uma análise muda quando os dados de origem mudam (corte,

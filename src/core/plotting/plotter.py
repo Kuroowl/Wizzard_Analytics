@@ -4,6 +4,7 @@ import numpy as np
 import plotly.graph_objects as go
 
 from src.core.arquivo import EIXO_COMUM, ORIGEM_ANALISE
+from src.core.derivados import ERRO_PADRAO, ERRO_SIGMA
 from src.core.operations.amostragem import nome_padrao
 
 # Paleta fixa (é a paleta padrão do próprio Plotly) — compartilhada com a
@@ -525,7 +526,7 @@ def construir_figura_serie_temporal(estado, aba_ativa):
         dados = _dados_da_curva(arquivo, eixo_x, coluna)
         if dados is None:
             continue
-        x_valores, y_valores, sigma = dados
+        x_valores, y_valores, sigma, erro_padrao = dados
         # Em séries longas, uma amostra uniforme só para exibição — o df
         # continua com todas as linhas.
         indices_exibicao = _indices_amostra_uniforme(len(x_valores))
@@ -533,6 +534,8 @@ def construir_figura_serie_temporal(estado, aba_ativa):
             houve_amostragem = True
             x_valores, y_valores = x_valores[indices_exibicao], y_valores[indices_exibicao]
             sigma = sigma[indices_exibicao] if sigma is not None else None
+            erro_padrao = erro_padrao[indices_exibicao] if erro_padrao is not None else None
+        erros = arquivo.erros_para_desenhar(coluna, sigma, erro_padrao)
 
         rotulo = arquivo.rotulo(coluna)
         prefs = arquivo.preferencias.por_canal.get(coluna)
@@ -551,6 +554,7 @@ def construir_figura_serie_temporal(estado, aba_ativa):
         modo = resolver_modo(estilo_curva, marcador_curva)
         tem_marcador = marcador_curva and marcador_curva != 'none'
 
+        _desenhar_faixa_sigma(fig, x_valores, y_valores, erros[ERRO_SIGMA], cor_curva, rotulo)
         fig.add_trace(go.Scatter(
             x=x_valores,
             y=y_valores,
@@ -571,9 +575,11 @@ def construir_figura_serie_temporal(estado, aba_ativa):
                 # mesmo sem o usuário ter pedido.
                 size=(tamanho_marcador if tem_marcador else 0),
             ),
-            # σ de uma média móvel importada (arquivo fundido): barras ±σ.
-            error_y=(dict(type='data', array=sigma, visible=True, color=cor_curva, thickness=1, width=3)
-                     if sigma is not None else None),
+            # Análise importada (arquivo fundido): erro padrão em barras (o
+            # σ é a faixa desenhada antes) — cada um só se estiver ligado.
+            error_y=_barras_erro_padrao(erros[ERRO_PADRAO], cor_curva),
+            # Com a faixa σ: mesmo grupo, pra esconder junto pela legenda.
+            legendgroup=(rotulo if erros[ERRO_SIGMA] is not None else None),
         ))
 
     _desenhar_canais_derivados(fig, arquivo, eixo_x, len(colunas_y))
@@ -609,7 +615,7 @@ def construir_figura_serie_temporal(estado, aba_ativa):
 
 def _dados_da_curva(arquivo, eixo_x, coluna):
     """
-    (x, y, σ ou None) de uma curva do Y, como arrays — os pontos da tabela
+    (x, y, σ ou None, erro padrão ou None) de uma curva do Y, como arrays — os pontos da tabela
     da coluna contra o X dela. Com o X comum (arquivo fundido), o X é o da
     tabela de onde a coluna veio; com uma coluna de X, ela precisa estar na
     mesma tabela (senão a curva não é desenhada: None).
@@ -620,9 +626,42 @@ def _dados_da_curva(arquivo, eixo_x, coluna):
         return None
     df = bloco.df_editado
     canal = arquivo.canais.get(coluna)
-    coluna_sigma = canal.coluna_sigma if canal is not None else None
-    sigma = df[coluna_sigma].to_numpy() if coluna_sigma and bloco.tem_coluna(coluna_sigma) else None
-    return df[coluna_x].to_numpy(), df[coluna].to_numpy(), sigma
+
+    def erro(coluna_erro):
+        return df[coluna_erro].to_numpy() if coluna_erro and bloco.tem_coluna(coluna_erro) else None
+
+    return (df[coluna_x].to_numpy(), df[coluna].to_numpy(),
+            erro(canal.coluna_sigma if canal is not None else None),
+            erro(canal.coluna_erro_padrao if canal is not None else None))
+
+
+def _rgba(cor_hex, alfa):
+    cor = (cor_hex or '').lstrip('#')
+    if len(cor) != 6:
+        return f'rgba(27, 36, 48, {alfa})'
+    r, g, b = (int(cor[i:i + 2], 16) for i in (0, 2, 4))
+    return f'rgba({r}, {g}, {b}, {alfa})'
+
+
+def _desenhar_faixa_sigma(fig, x, y, sigma, cor, grupo):
+    """
+    σ ligado: faixa y ± σ na cor da curva, clarinha, desenhada ANTES da
+    curva (fica por baixo). Some da legenda; esconde junto com a curva.
+    """
+    if sigma is None:
+        return
+    x, y, sigma = np.asarray(x, dtype=float), np.asarray(y, dtype=float), np.asarray(sigma, dtype=float)
+    comum = dict(mode='lines', line=dict(width=0, color=cor), hoverinfo='skip', showlegend=False,
+                 legendgroup=grupo)
+    fig.add_trace(go.Scatter(x=x, y=y - sigma, **comum))
+    fig.add_trace(go.Scatter(x=x, y=y + sigma, fill='tonexty', fillcolor=_rgba(cor, 0.18), **comum))
+
+
+def _barras_erro_padrao(erro_padrao, cor):
+    """Erro padrão ligado: barras ± EP em cada ponto (error_y do Plotly)."""
+    if erro_padrao is None:
+        return None
+    return dict(type='data', array=erro_padrao, visible=True, color=cor, thickness=1, width=3)
 
 
 # Preview da Nova Amostragem: cor única (tinta escura), fora da paleta das
@@ -676,8 +715,8 @@ def _desenhar_canais_derivados(fig, arquivo, eixo_x, n_colunas):
     sidebar mostra ela apagada). Cores continuam a paleta das colunas.
 
     Estilo: o que o usuário escolheu no painel de edição (mesmas
-    preferências das colunas); sem escolha, linha fina com pontos. Com σ
-    (média móvel), barras de erro ±σ em cada ponto.
+    preferências das colunas); sem escolha, linha fina com pontos. Erros
+    (os ícones liga/desliga da lista): σ como faixa, erro padrão como barras.
     """
     for i, nome in enumerate(arquivo.eixos_y_derivados):
         canal = arquivo.canais_derivados.get(nome)
@@ -685,24 +724,26 @@ def _desenhar_canais_derivados(fig, arquivo, eixo_x, n_colunas):
             continue
         prefs = arquivo.preferencias.por_canal.get(nome)
         cor = prefs.cor if prefs and prefs.cor else cor_da_coluna(n_colunas + i)
-        x, y, sigma = canal.serie.x, canal.serie.y, canal.serie.sigma
+        x, y = canal.serie.x, canal.serie.y
+        erros = arquivo.erros_para_desenhar(nome, canal.serie.sigma, canal.serie.erro_padrao)
         indices = _indices_amostra_uniforme(len(x))
         if indices is not None:
             x, y = x[indices], y[indices]
-            sigma = sigma[indices] if sigma is not None else None
+            erros = {t: (e[indices] if e is not None else None) for t, e in erros.items()}
         if prefs:
             estilo, marcador = prefs.estilo_linha, prefs.marcador
             espessura, tamanho = prefs.espessura, prefs.tamanho_marcador
         else:
             estilo, marcador, espessura, tamanho = 'solid', 'circle', 1.5, 5
         tem_marcador = marcador and marcador != 'none'
+        _desenhar_faixa_sigma(fig, x, y, erros[ERRO_SIGMA], cor, nome)
         fig.add_trace(go.Scatter(
             x=x, y=y, mode=resolver_modo(estilo, marcador), name=canal.rotulo,
+            legendgroup=(nome if erros[ERRO_SIGMA] is not None else None),
             line=dict(color=cor, width=espessura, dash=(estilo if estilo != 'none' else 'solid')),
             marker=dict(color=cor, symbol=(marcador if tem_marcador else 'circle'),
                         size=(tamanho if tem_marcador else 0)),
-            error_y=(dict(type='data', array=sigma, visible=True, color=cor, thickness=1, width=3)
-                     if sigma is not None else None),
+            error_y=_barras_erro_padrao(erros[ERRO_PADRAO], cor),
         ))
 
 

@@ -27,7 +27,8 @@ import pandas as pd
 from src.core.bloco import Bloco
 from src.core.derivados import (
     OPERACAO_CALCULADORA, PARAMETROS_NA_UNIDADE_DE_X, ArvoreDerivados, CanalDerivado, DerivadoDuplicado, NoDerivado,
-    PendenciaRecalculo, PreviewAmostragem, RelatorioRecalculo, Serie, parametros_iguais,
+    ERRO_PADRAO, ERRO_SIGMA, TIPOS_DE_ERRO, PendenciaRecalculo, PreviewAmostragem, RelatorioRecalculo, Serie,
+    erros_da_serie, erros_visiveis_padrao, parametros_iguais,
 )
 from src.core.operations.amostragem import (
     ResultadoAmostragem, executar_operacao, nome_padrao, rotulo_operacao,
@@ -87,6 +88,10 @@ class Canal:
     # Coluna (do mesmo bloco) com a incerteza de cada valor deste canal — num
     # arquivo fundido, o σ de uma média móvel importada. None = sem σ.
     coluna_sigma: str | None = None
+    # Idem, o erro padrão da média (σ/√N). E quais dos dois estão ligados no
+    # gráfico (ícones liga/desliga da lista lateral, como numa análise).
+    coluna_erro_padrao: str | None = None
+    erros_visiveis: set = field(default_factory=set)
     # Num arquivo fundido: o arquivo de onde a coluna veio (a lista lateral
     # agrupa por ele — numa tabela sincronizada, colunas de vários arquivos
     # dividem a mesma tabela). None = arquivo comum.
@@ -570,7 +575,7 @@ class Arquivo:
         eixo X quando o arquivo tem uma única coluna numérica.
         """
         canal = self.canais.get(nome_interno)
-        return bool(canal) and canal.origem in (ORIGEM_INDICE, ORIGEM_EIXO_COMUM)
+        return bool(canal) and canal.origem in (ORIGEM_INDICE, ORIGEM_EIXO_COMUM, ORIGEM_EIXO)
 
     def excluir_canal(self, nome_interno: str) -> None:
         """
@@ -733,7 +738,8 @@ class Arquivo:
             raise ValueError(f"o resultado tem {len(valores)} linhas e '{self.rotulo(nome_interno)}' tem {len(tabela)}.")
         tabela[nome_interno] = valores
         canal = self.canais.get(nome_interno) or self.registrar_canal(nome_interno)
-        canal.origem = "calculado"
+        if canal.origem != ORIGEM_EIXO:      # o X de um arquivo (fundido) continua sendo o X dele
+            canal.origem = "calculado"
         canal.formula = formula
         self._dados_alterados([nome_interno])
         self.reescritas_colunas[nome_interno] = self.reescritas_colunas.get(nome_interno, 0) + 1
@@ -1212,10 +1218,54 @@ class Arquivo:
         if existente is not None:
             raise ValueError(f"'{no.nome}' já está em Análises do arquivo como '{existente.rotulo}'.")
         canal = CanalDerivado(nome=self._nome_canal_derivado_livre(), rotulo=no.nome, serie=no.serie,
-                              eixo_x=no.eixo_x, canal_raiz=no.canal_raiz, no_origem=id_no)
+                              eixo_x=no.eixo_x, canal_raiz=no.canal_raiz, no_origem=id_no,
+                              erros_visiveis=erros_visiveis_padrao(no.operacao, no.serie))
         self.canais_derivados[canal.nome] = canal
         no.canal = canal.nome
         return canal
+
+    # ------------------------------------------------------------------
+    # Erros (σ e erro padrão) de uma análise: cada um liga/desliga no
+    # gráfico. Vale para as análises de 'Análises do arquivo' e para as
+    # análises importadas de um arquivo fundido (colunas com σ / EP).
+    # ------------------------------------------------------------------
+    def _dono_dos_erros(self, nome: str):
+        if nome in self.canais_derivados:
+            return self.canais_derivados[nome]
+        if nome in self.canais:
+            return self.canais[nome]
+        raise KeyError(f"'{nome}' não existe neste arquivo.")
+
+    def erros_do_canal(self, nome: str) -> list:
+        """Os erros que o canal tem ('sigma', 'erro_padrao'), na ordem dos ícones."""
+        if nome in self.canais_derivados:
+            return erros_da_serie(self.canais_derivados[nome].serie)
+        canal = self.canais.get(nome)
+        if canal is None:
+            return []
+        colunas = {ERRO_SIGMA: canal.coluna_sigma, ERRO_PADRAO: canal.coluna_erro_padrao}
+        return [t for t in TIPOS_DE_ERRO if colunas[t] and self.tem_coluna(colunas[t])]
+
+    def erro_visivel(self, nome: str, tipo: str) -> bool:
+        return tipo in self.erros_do_canal(nome) and tipo in self._dono_dos_erros(nome).erros_visiveis
+
+    def alternar_erro(self, nome: str, tipo: str) -> bool:
+        """Liga/desliga um erro do canal no gráfico. Devolve o estado novo."""
+        if tipo not in self.erros_do_canal(nome):
+            raise ValueError('Esse dado não tem esse erro.')
+        visiveis = self._dono_dos_erros(nome).erros_visiveis
+        if tipo in visiveis:
+            visiveis.discard(tipo)
+        else:
+            visiveis.add(tipo)
+        self.invalidar_grafico()
+        return tipo in visiveis
+
+    def erros_para_desenhar(self, nome: str, sigma, erro_padrao) -> dict:
+        """{'sigma': array | None, 'erro_padrao': array | None} — só os ligados."""
+        return {ERRO_SIGMA: sigma if sigma is not None and self.erro_visivel(nome, ERRO_SIGMA) else None,
+                ERRO_PADRAO: (erro_padrao if erro_padrao is not None and self.erro_visivel(nome, ERRO_PADRAO)
+                              else None)}
 
     def _nome_canal_derivado_livre(self) -> str:
         n = 1

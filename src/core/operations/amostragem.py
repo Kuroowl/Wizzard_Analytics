@@ -124,8 +124,13 @@ def media_movel(serie: Serie, n_pontos, delta_x) -> ResultadoAmostragem:
         raise ValueError('Nenhuma janela tem pontos. Aumente o Δx.')
 
     contagens = np.asarray(contagens)
+    # Erro padrão da média de cada janela: desvio AMOSTRAL / √n = σ_pop/√(n−1)
+    # (janela com 1 ponto: sem erro calculável, NaN).
+    desvios = np.asarray(desvios)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        erro_padrao = np.where(contagens > 1, desvios / np.sqrt(np.maximum(contagens - 1, 1)), np.nan)
     return ResultadoAmostragem(
-        Serie(centros_validos, medias, sigma=desvios),
+        Serie(centros_validos, medias, sigma=desvios, erro_padrao=erro_padrao),
         {
             'n_pedido': n_pontos,
             'n_obtido': int(len(medias)),
@@ -313,8 +318,9 @@ def media_entre_curvas(series, delta_x) -> ResultadoAmostragem:
     centros = x0 + delta_x * np.arange(n_janelas)
     media = np.nanmean(medias[:, validas], axis=0)
     sigma = np.nanstd(medias[:, validas], axis=0, ddof=1)
+    erro_padrao = sigma / np.sqrt(n_curvas[validas])
     return ResultadoAmostragem(
-        Serie(centros[validas], media, sigma),
+        Serie(centros[validas], media, sigma, erro_padrao),
         info={
             'n_obtido': int(validas.sum()),
             'n_curvas': len(series),

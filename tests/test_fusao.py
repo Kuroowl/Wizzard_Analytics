@@ -31,6 +31,11 @@ def com_media_movel(arq):
     return arq.adicionar_canal_derivado(no.id)
 
 
+def curvas(d):
+    """As colunas visíveis do arquivo fundido que não são o X de um arquivo."""
+    return [c for c in d.colunas_visiveis() if d.canais[c].origem != ORIGEM_EIXO]
+
+
 class TestFundir(unittest.TestCase):
 
     def setUp(self):
@@ -55,7 +60,10 @@ class TestFundir(unittest.TestCase):
         for bloco in d.blocos:
             self.assertIn(bloco.eixo_x, bloco.colunas)
             self.assertEqual(d.canais[bloco.eixo_x].origem, ORIGEM_EIXO)
-            self.assertEqual(d.canais[bloco.eixo_x].status, StatusCanal.OCULTO)
+            # X da tabela de um arquivo: visível (editável); x′ de análise importada: escondido
+            esperado = StatusCanal.OCULTO if bloco.analise else StatusCanal.VISIVEL
+            self.assertEqual(d.canais[bloco.eixo_x].status, esperado)
+            self.assertTrue(d.canal_protegido(bloco.eixo_x))
         self.assertEqual(d.info['fundido_de'], ['ensaio1.csv', 'ensaio2.csv'])
         self.assertEqual(len(d.arvore), 0)               # a árvore de A não vem
         self.assertEqual(d.canais_derivados, {})
@@ -63,7 +71,8 @@ class TestFundir(unittest.TestCase):
     def test_rotulos_repetidos_ganham_a_origem(self):
         d = self.fundir_padrao()
         visiveis = [d.rotulo(c) for c in d.colunas_visiveis()]
-        self.assertEqual(visiveis, ['p (ensaio1)', 'dobro', self.mm.rotulo, 'p (ensaio2)', 'temp'])
+        self.assertEqual(visiveis, ['t (ensaio1)', 'p (ensaio1)', 'dobro', self.mm.rotulo,
+                                    't (ensaio2)', 'p (ensaio2)', 'temp'])
         self.assertEqual(len(set(d.colunas_de_dados())), len(d.colunas_de_dados()))
 
     def test_valores_copiados(self):
@@ -253,7 +262,7 @@ class TestFundidoFunciona(unittest.TestCase):
         self.d = fundir('D', [EscolhaFusao(self.a, colunas=['p'], analises=[self.mm.nome]),
                               EscolhaFusao(self.b, colunas=['p'])], rotulo_eixo='Tempo (s)')
         self.estado.adicionar_arquivo_fundido(self.d)
-        self.p_a, self.y_mm, self.p_b = [c for c in self.d.colunas_visiveis()]
+        self.p_a, self.y_mm, self.p_b = curvas(self.d)
 
     def test_nasce_com_o_x_comum(self):
         self.assertEqual(self.d.eixo_x_manual, self.EIXO_COMUM)
@@ -277,14 +286,19 @@ class TestFundidoFunciona(unittest.TestCase):
         for coluna in (self.p_a, self.y_mm, self.p_b):
             self.d.mover_para_eixo_y(coluna)
         fig = construir_figura_serie_temporal(self.estado, 'D')
-        nomes = [t.name for t in fig.data]
+        curvas = [t for t in fig.data if t.showlegend is not False]   # sem a faixa σ
+        nomes = [t.name for t in curvas]
         self.assertEqual(nomes, ['p (ensaio1)', self.mm.rotulo, 'p (ensaio2)'])
-        x_a, x_mm, x_b = (np.asarray(t.x) for t in fig.data)
+        x_a, x_mm, x_b = (np.asarray(t.x) for t in curvas)
         self.assertEqual((len(x_a), len(x_mm), len(x_b)), (101, 10, 51))
         self.assertAlmostEqual(x_b[0], 0.5)                          # B no lugar dele, sem mudar nada
-        np.testing.assert_allclose(np.asarray(fig.data[1].error_y.array), self.mm.serie.sigma)
-        self.assertEqual(fig.data[1].mode, 'lines+markers')          # análise importada: linha com pontos
-        self.assertIsNone(fig.data[0].error_y.array)
+        # A média móvel veio com o σ ligado: faixa y ± σ (2 traços sem legenda) antes da curva.
+        baixo, cima = fig.data[1], fig.data[2]
+        np.testing.assert_allclose(np.asarray(cima.y) - np.asarray(curvas[1].y), self.mm.serie.sigma)
+        np.testing.assert_allclose(np.asarray(curvas[1].y) - np.asarray(baixo.y), self.mm.serie.sigma)
+        self.assertIsNone(curvas[1].error_y.array)                    # erro padrão desligado
+        self.assertEqual(curvas[1].mode, 'lines+markers')            # análise importada: linha com pontos
+        self.assertIsNone(curvas[0].error_y.array)
 
     def test_calculadora_na_tabela_das_colunas(self):
         from src.core.operations.calculadora import avaliar_calculo
@@ -424,3 +438,23 @@ class TestSincronia(unittest.TestCase):
         self.assertEqual((a.interpolados, a.extrapolados), (10, 0))  # grade de 0,5 em 0,5: metade nova
         with self.assertRaisesRegex(ValueError, 'base'):
             plano.grade(Sincronia(base='zzz.csv'))
+
+
+class TestXDoArquivoEditavel(unittest.TestCase):
+    """5.9: no arquivo fundido, o X de cada arquivo aparece na lista e pode ser recalculado."""
+
+    def test_deslocar_o_tempo_de_um_arquivo(self):
+        from src.core.arquivo import EIXO_COMUM
+        from src.core.operations.calculadora import avaliar_calculo
+        a, b = ensaio('a.csv', 11, 0, 10), ensaio('b.csv', 11, 0, 10)
+        d = fundir('D', [EscolhaFusao(a, colunas=['p']), EscolhaFusao(b, colunas=['p'])])
+        x_b = d.blocos[1].eixo_x
+        self.assertIn(x_b, d.colunas_disponiveis_calculo())          # entra na calculadora
+        r = avaliar_calculo(f"col['{x_b}']+100", d, EstadoApp())
+        d.sobrescrever_canal_com_calculo(x_b, r.valores, f"col['{x_b}']+100")
+        s = d.serie_do_canal(curvas(d)[1], EIXO_COMUM)
+        self.assertAlmostEqual(s.x[0], 100.0)                         # b agora começa em 100
+        d.renomear_canal(x_b, 'tempo de b')
+        self.assertEqual(d.rotulo(x_b), 'tempo de b')
+        d.excluir_canal(x_b)                                         # protegido: não sai
+        self.assertFalse(d.canais[x_b].excluido)

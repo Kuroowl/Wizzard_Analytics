@@ -33,6 +33,7 @@ from src.core.arquivo import (
     EIXO_COMUM, ORIGEM_ANALISE, ORIGEM_EIXO, ORIGEM_EIXO_COMUM, ORIGEM_SIGMA, Arquivo, StatusCanal,
 )
 from src.core.bloco import Bloco
+from src.core.derivados import ERRO_PADRAO, ERRO_SIGMA, erros_da_serie
 from src.core.operations import sincronia as sinc
 from src.core.rotulos import sanitizar_rotulo_para_nome_coluna
 
@@ -107,6 +108,10 @@ def _colunas_da_escolha(escolha: EscolhaFusao, eixo_x: str) -> list:
 # Fundir
 # ============================================================================
 
+# Prefixo do rótulo da coluna de erro de uma análise importada.
+PREFIXO_ERRO = {ERRO_SIGMA: 'σ', ERRO_PADRAO: 'EP'}
+
+
 @dataclass
 class _Item:
     """Uma coluna que vai existir em D, antes dos nomes finais."""
@@ -119,7 +124,9 @@ class _Item:
     prefs: object = None  # PreferenciasCanal de origem (copiada)
     papel: str = 'y'      # 'x' | 'y' | 'sigma'
     ler: object = None    # função sem argumentos que devolve os valores (cópia)
-    sigma_de: int | None = None   # (σ) índice do item y a que pertence
+    sigma_de: int | None = None   # (σ / EP) índice do item y a que pertence
+    erro: str = ERRO_SIGMA        # (papel 'sigma') qual erro: σ ou erro padrão
+    erros_visiveis: set = field(default_factory=set)   # (y de análise) erros ligados
     arquivo: str = ''     # nome do arquivo de origem
     ref: tuple = ()       # ('coluna' | 'analise', nome interno na origem) — só nos y
 
@@ -240,16 +247,19 @@ def planejar_fusao(escolhas: list) -> PlanoFusao:
         rotulo_x = arq.rotulo(eixo_x)
         rotulos_x.append(rotulo_x)
 
-        def item_x(bloco, ler):
+        def item_x(bloco, ler, visivel=False):
+            # O X da tabela de um arquivo fica VISÍVEL na lista (dá para
+            # renomear e recalcular, ex.: deslocar o tempo); o x′ de uma
+            # análise importada fica escondido (ela é fechada).
             return novo_item(bloco=bloco, rotulo=rotulo_x, fonte=fonte, origem=ORIGEM_EIXO,
-                             status=StatusCanal.OCULTO, papel='x', ler=ler, arquivo=arq.nome,
-                             prefs=arq.preferencias.por_canal.get(eixo_x))
+                             status=StatusCanal.VISIVEL if visivel else StatusCanal.OCULTO, papel='x',
+                             ler=ler, arquivo=arq.nome, prefs=arq.preferencias.por_canal.get(eixo_x))
 
         # Bloco da tabela: o X + as colunas escolhidas, com as linhas de agora.
         if colunas:
             tabela = arq.tabela_da_coluna(eixo_x)
             b = len(blocos_brutos)
-            ix = item_x(b, lambda t=tabela, c=eixo_x: t[c].to_numpy(copy=True))
+            ix = item_x(b, lambda t=tabela, c=eixo_x: t[c].to_numpy(copy=True), visivel=True)
             idx = [ix]
             for coluna in colunas:
                 canal = arq.canais[coluna]
@@ -276,12 +286,14 @@ def planejar_fusao(escolhas: list) -> PlanoFusao:
                            formula=f'{arq.nome}: {canal.formula}' if canal.formula else None,
                            ler=lambda s=serie: np.array(s.y, dtype=float),
                            prefs=arq.preferencias.por_canal.get(nome_analise),
-                           arquivo=arq.nome, ref=('analise', nome_analise))
+                           arquivo=arq.nome, ref=('analise', nome_analise),
+                           erros_visiveis=set(canal.erros_visiveis))
             idx = [ix, iy]
-            if serie.sigma is not None:
-                idx.append(novo_item(bloco=b, rotulo=f'σ {canal.rotulo}', fonte=fonte, origem=ORIGEM_SIGMA,
-                                     status=StatusCanal.OCULTO, papel='sigma', sigma_de=iy, arquivo=arq.nome,
-                                     ler=lambda s=serie: np.array(s.sigma, dtype=float)))
+            for tipo in erros_da_serie(serie):
+                idx.append(novo_item(bloco=b, rotulo=f'{PREFIXO_ERRO[tipo]} {canal.rotulo}', fonte=fonte,
+                                     origem=ORIGEM_SIGMA, status=StatusCanal.OCULTO, papel='sigma', sigma_de=iy,
+                                     arquivo=arq.nome, erro=tipo,
+                                     ler=lambda s=serie, t=tipo: np.array(getattr(s, t), dtype=float)))
             blocos_brutos.append(_BlocoPlano(canal.rotulo, arq.nome, idx, ix, analise=True))
 
     _resolver_rotulos(itens)
@@ -347,7 +359,13 @@ def fundir(nome: str, escolhas: list, rotulo_eixo: str | None = None,
         canal.status = item.status
         canal.formula = item.formula
         if item.sigma_de is not None:
-            fundido.canais[nomes[item.sigma_de]].coluna_sigma = nome_interno
+            dono = fundido.canais[nomes[item.sigma_de]]
+            if item.erro == ERRO_PADRAO:
+                dono.coluna_erro_padrao = nome_interno
+            else:
+                dono.coluna_sigma = nome_interno
+        if item.erros_visiveis:
+            canal.erros_visiveis = set(item.erros_visiveis)
         if item.prefs is not None:
             fundido.preferencias.por_canal[nome_interno] = copy.deepcopy(item.prefs)
     # O X comum: um canal sem coluna (cada curva usa o X da tabela dela),
@@ -414,4 +432,4 @@ def _resolver_rotulos(itens: list) -> None:
             item.rotulo = f'{base} ({vistos[base]})'
     for item in itens:
         if item.papel == 'sigma':
-            item.rotulo = f'σ {itens[item.sigma_de].rotulo}'
+            item.rotulo = f'{PREFIXO_ERRO[item.erro]} {itens[item.sigma_de].rotulo}'

@@ -258,25 +258,30 @@ def montar_layout(estado):
                 ],
             ),
 
-            # Pergunta do mago no Merge (mesmo espaço e visual do 'Confirmar
-            # seleção?'): arquivos com time stamp — concatenar ou sincronizar
-            # os tempos? Ver responder_pergunta_tempo, src/callbacks/fusao.py.
+            # Aviso do mago no Merge (mesmo espaço e mesmo surgimento do
+            # 'Confirmar seleção?', com a barra de progresso): arquivos com
+            # time stamp — explica onde escolher, no painel direito, entre
+            # concatenar e sincronizar os tempos, e a diferença. O ✕ fecha.
+            # Ver src/callbacks/fusao.py.
             html.Div(
                 id='toolbar-pergunta-fundir',
                 className='toolbar-confirmacao',
                 style={'display': 'none'},
                 children=[
+                    html.Div(id='toolbar-pergunta-fundir-progresso', className='toolbar-confirmacao-progresso'),
                     html.Div(
                         className='toolbar-confirmacao-conteudo',
                         children=[
                             html.Span('🧙‍♂️', className='toolbar-confirmacao-mago'),
-                            html.Span('Arquivos com time stamp: como juntar os tempos?', className='toolbar-confirmacao-texto'),
-                            html.Button('Concatenar', id='fundir-resp-concatenar',
-                                        className='toolbar-confirmacao-btn opcao', n_clicks=0,
-                                        title='Cada arquivo leva o seu tempo, sem mudar nenhum valor'),
-                            html.Button('Sincronizar', id='fundir-resp-sincronizar',
-                                        className='toolbar-confirmacao-btn opcao confirmar', n_clicks=0,
-                                        title='Todos numa grade comum, a partir de um arquivo base'),
+                            html.Div(className='toolbar-aviso-texto', children=[
+                                html.Div('Arquivos com time stamp: escolha no painel à direita, em "X comum".',
+                                         className='toolbar-confirmacao-texto'),
+                                html.Div('Concatenar: cada um com o seu tempo · Sincronizar: grade comum, '
+                                         'para contas entre arquivos.',
+                                         className='toolbar-confirmacao-texto toolbar-aviso-detalhe'),
+                            ]),
+                            html.Button('✕', id='fundir-aviso-fechar', className='toolbar-confirmacao-btn cancelar',
+                                        n_clicks=0, title='Fechar o aviso'),
                         ],
                     ),
                 ],

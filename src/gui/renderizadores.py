@@ -1,8 +1,9 @@
 from dash import dcc, html
 
-from src.core.arquivo import ORIGEM_ANALISE, ORIGEM_INDICE
+from src.core.arquivo import ORIGEM_ANALISE, ORIGEM_EIXO, ORIGEM_INDICE
 from src.gui.analises import linhas_analises_no_y
 from src.gui.components import icone_colorido
+from src.gui.erros import botoes_erro
 from src.core.plotting.plotter import (
     PALETA_CORES, cor_padrao_da_curva, curvas_editaveis, rotulo_da_curva,
 )
@@ -99,9 +100,12 @@ def _linha_canal_lateral(arquivo, aba_ativa, coluna, id_type_rotulo, titulo_rotu
     # Índice implícito (arquivo com 1 coluna numérica, ver Arquivo.
     # criar_de_leitura): marcador '#' e SEM lixeira — pode renomear, não
     # pode excluir (é a referência do eixo X).
-    indice = arquivo.canal_protegido(coluna) and arquivo.canais[coluna].origem == ORIGEM_INDICE
-    # X comum de um arquivo fundido: também sem lixeira (fica no X).
-    eixo_comum = arquivo.canal_protegido(coluna) and not indice
+    origem_canal = arquivo.canais[coluna].origem if coluna in arquivo.canais else None
+    indice = origem_canal == ORIGEM_INDICE
+    # Arquivo fundido: o X de um arquivo de origem (marcador 'x') e o X comum
+    # (na caixa X:) — os dois sem lixeira.
+    x_do_arquivo = origem_canal == ORIGEM_EIXO
+    eixo_comum = arquivo.canal_protegido(coluna) and not indice and not x_do_arquivo
     classe_canal = ('coluna-item'
                      + (' editando' if em_edicao else '')
                      + (' calculado' if calculado else '')
@@ -139,6 +143,10 @@ def _linha_canal_lateral(arquivo, aba_ativa, coluna, id_type_rotulo, titulo_rotu
         elif calculado:
             conteudo_botao = [html.Span('ƒ', className='canal-calculado-marcador'), rotulo]
             titulo = f"Calculado: {arquivo.canais[coluna].formula or ''}"
+        elif x_do_arquivo:
+            conteudo_botao = [html.Span('x', className='canal-indice-marcador'), rotulo]
+            titulo = ('X deste arquivo de origem: é o que o X comum usa para as curvas dele. '
+                      'Dá para renomear e recalcular na Nova Análise (ex.: deslocar o tempo); não dá para excluir.')
         elif eixo_comum:
             conteudo_botao = rotulo
             titulo = ('X comum do arquivo fundido: cada curva usa o X do arquivo de onde veio, '
@@ -165,6 +173,7 @@ def _linha_canal_lateral(arquivo, aba_ativa, coluna, id_type_rotulo, titulo_rotu
         className=classe_canal,
         children=[
             campo_rotulo,
+            *botoes_erro(arquivo, aba_ativa, coluna),
             html.Button(
                 '✏️',
                 id={'type': 'botao-editar-canal', 'arquivo': aba_ativa, 'coluna': coluna},
@@ -172,7 +181,7 @@ def _linha_canal_lateral(arquivo, aba_ativa, coluna, id_type_rotulo, titulo_rotu
                 title=f"Renomear canal '{rotulo}'",
                 n_clicks=0,
             ),
-            *([] if indice or eixo_comum else [html.Button(
+            *([] if indice or eixo_comum or x_do_arquivo else [html.Button(
                 '🗑',
                 id={'type': 'botao-excluir-canal', 'arquivo': aba_ativa, 'coluna': coluna},
                 className="canal-lixeira-btn",

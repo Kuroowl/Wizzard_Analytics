@@ -119,7 +119,7 @@ class TestNaArvore(unittest.TestCase):
         b = Arquivo.criar_de_leitura('b.csv', pd.DataFrame({'t': t, 'p': np.sin(t) + 2}))
         b.mover_para_eixo_x('t')
         d = fundir('D', [EscolhaFusao(a, colunas=['p']), EscolhaFusao(b, colunas=['p'])])
-        p_a, p_b = d.colunas_visiveis()
+        p_a, p_b = [c for c in d.colunas_visiveis() if d.canais[c].origem != 'eixo']
         d.gerar_preview_amostragem(MEDIA, {'delta_x': 0.2, 'origens': [['canal', p_a], ['canal', p_b]]},
                                    None, EIXO_COMUM)
         no = d.registrar_preview_amostragem()

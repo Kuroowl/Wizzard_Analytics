@@ -8,10 +8,11 @@ arquivos ou na prévia, troca o X de cada arquivo, escolhe como juntar os X
 Δt e nº de pontos), e o botão Merge (no pé da prévia) cria o arquivo novo,
 que abre numa aba própria.
 
-Pergunta do mago: quando dados de 2 ou mais arquivos com time stamp são
-destacados, o espaço de confirmação da toolbar (o mesmo do Aparar) pergunta
-uma vez se os tempos são concatenados ou sincronizados. A resposta vai para
-o painel, onde dá para trocar depois.
+Aviso do mago: quando dados de 2 ou mais arquivos com time stamp são
+destacados, o espaço de confirmação da toolbar (o mesmo do Aparar, com o
+mesmo surgimento) explica uma vez onde escolher — no painel direito, "X
+comum" — e a diferença entre concatenar e sincronizar os tempos. Some ao
+fechar (✕) ou ao mexer no "X comum".
 
 Regras de convivência:
   - Merge, Nova Análise e Nova Amostragem nunca ficam ligados juntos: ligar
@@ -31,7 +32,7 @@ from src.callbacks._comum import classe_painel_direito, estados_toolbar, process
 from src.core.fusao import fundir, planejar_fusao
 from src.gui.feedback import Feedback, saida_feedback
 from src.gui.fusao import (
-    MODO_CONCATENAR, MODO_SINCRONIZAR, NOME_PADRAO, analise_compativel, arquivos_com_time_stamp,
+    MODO_SINCRONIZAR, NOME_PADRAO, analise_compativel, arquivos_com_time_stamp,
     colunas_de_dados, escolhas_da_selecao, grade_do_base, merge_desligado,
     renderizar_colunas_fundir, renderizar_estatisticas_fundir, renderizar_previa_fundir,
     renderizar_resumo_fundir, selecao_normalizada, sincronia_do_painel,
@@ -231,8 +232,8 @@ def registrar_callbacks_fusao(app, estado):
         pergunta, perguntou_agora = no_update, no_update
         if not perguntou and sinc['modo'] != MODO_SINCRONIZAR and len(arquivos_com_time_stamp(estado, selecao)) >= 2:
             pergunta, perguntou_agora = VISIVEL, True
-            feedback = Feedback.instrucao('Esses arquivos têm time stamp: concatenar os tempos ou sincronizar? '
-                                          'Responda na barra de cima (dá para trocar depois no painel).')
+            feedback = Feedback.instrucao('Arquivos com time stamp: em "X comum", no painel à direita, escolha '
+                                          'Concatenar (cada um com o seu tempo) ou Sincronizar (grade comum).')
         return (selecao, *tela(selecao, nome, rotulo_eixo, sinc), opcoes, base, pergunta, perguntou_agora,
                 feedback)
 
@@ -298,6 +299,7 @@ def registrar_callbacks_fusao(app, estado):
         Output('fundir-dt', 'value'),
         Output('fundir-n', 'value'),
         *SAIDAS_TELA,
+        PERGUNTA,
         Input('fundir-modo-x', 'value'),
         Input('fundir-base', 'value'),
         Input('fundir-t0', 'value'),
@@ -325,27 +327,22 @@ def registrar_callbacks_fusao(app, estado):
                 t0, dt, n = grade
                 valores = (t0, dt, n)
         estilo = VISIVEL_BLOCO if modo == MODO_SINCRONIZAR else ESCONDIDO
-        return (estilo, *valores, *tela(selecao, nome, rotulo_eixo, _sinc(modo, base, t0, dt, n)))
+        # Mexeu no "X comum": o aviso do mago (que apontava pra cá) já cumpriu o papel.
+        aviso = ESCONDIDO if gatilho == 'fundir-modo-x' else no_update
+        return (estilo, *valores, *tela(selecao, nome, rotulo_eixo, _sinc(modo, base, t0, dt, n)), aviso)
 
     # ------------------------------------------------------------------
-    # Resposta à pergunta do mago (espaço de confirmação da toolbar).
+    # Fechar o aviso do mago (✕). Botão fixo no layout: basta 'not n_clicks'.
     # ------------------------------------------------------------------
     @app.callback(
-        Output('fundir-modo-x', 'value'),
         PERGUNTA,
-        saida_feedback('fundir-pergunta'),
-        Input('fundir-resp-concatenar', 'n_clicks'),
-        Input('fundir-resp-sincronizar', 'n_clicks'),
+        Input('fundir-aviso-fechar', 'n_clicks'),
         prevent_initial_call=True,
     )
-    def responder_pergunta_tempo(_concatenar, _sincronizar):
-        if processar_cliques_padrao(ctx.inputs_list) is None:
+    def fechar_aviso_tempo(n_clicks):
+        if not n_clicks:
             raise PreventUpdate
-        if ctx.triggered_id == 'fundir-resp-sincronizar':
-            return (MODO_SINCRONIZAR, ESCONDIDO, Feedback.instrucao(
-                'Sincronizar: escolha o arquivo base no painel e confira a grade (t inicial, Δt, nº de pontos).'))
-        return (MODO_CONCATENAR, ESCONDIDO,
-                Feedback.info('Concatenar: cada arquivo leva o seu tempo, sem mudar nenhum valor.'))
+        return ESCONDIDO
 
     # ------------------------------------------------------------------
     # Merge: cria o arquivo, abre numa aba nova e sai do modo. O que estava

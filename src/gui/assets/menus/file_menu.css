@@ -433,6 +433,39 @@
 
 .coluna-item:hover .canal-editar-btn { opacity: 1; }
 
+/* Ícones σ / EP de uma análise (liga/desliga o erro no gráfico — ver
+   src/gui/erros.py). Diferente do lápis, ficam SEMPRE à mostra: o estado
+   (ligado/desligado) é informação, não só um botão. Desligado: texto
+   apagado; ligado: cor de destaque com fundo, como o lápis pressionado. */
+.canal-erro-btn {
+  flex: 0 0 auto;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--cor-texto-mudo);
+  opacity: 0.55;
+  border-radius: 3px;
+  font-family: var(--fonte-dado);
+  font-size: 11px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 3px;
+  margin-right: 2px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.1s, background 0.1s, color 0.1s;
+}
+
+.canal-erro-btn:hover { opacity: 1; color: var(--cor-accent); }
+
+.canal-erro-btn.ligado {
+  opacity: 1;
+  color: var(--cor-accent);
+  background-color: rgba(47, 165, 160, 0.18);
+  border-color: rgba(47, 165, 160, 0.45);
+}
+
 /* Enquanto a linha está em edição ('.editando', ver
    renderizar_colunas_da_aba_ativa em renderizadores.py), o lápis fica
    REVELADO mesmo sem o mouse em cima — sem isso, ele só aparecia no
