@@ -4,9 +4,10 @@ import threading
 
 from src.core.analise_arquivo import arquivo_da_analise, codigo_da_serie, sincronizar
 from src.core.arquivo import Arquivo
+from src.core.grafico_salvo import copia_do_grafico, nome_do_grafico
 from src.core.persistencia import ErroAoAbrir, Memoria
 from src.core.plotting.plotter import construir_figura_serie_temporal
-from src.core.projeto import ErroDeProjeto, NaoEncontrado
+from src.core.projeto import TIPO_GRAFICO, ErroDeProjeto, NaoEncontrado
 
 log = logging.getLogger(__name__)
 
@@ -145,6 +146,12 @@ class EstadoApp:
         info = self.projeto.adicionar(novo, pai_id=self._ids[nome_arquivo], canal_vinculo=nome_canal)
         self._sincronizados[info.id] = (novo.vinculo['codigo'], novo.vinculo['rotulo'])
         return info.nome
+
+    def salvar_grafico(self, nome_aba):
+        """Salva o gráfico da aba como um arquivo do projeto, debaixo dela. Devolve o InfoArquivo."""
+        arquivo = self.arquivos[nome_aba]
+        copia = copia_do_grafico(arquivo, self.nome_livre(nome_do_grafico(arquivo)))
+        return self.projeto.adicionar(copia, tipo=TIPO_GRAFICO, pai_id=self._ids.get(nome_aba))
 
     def id_da_aba(self, nome_arquivo):
         return self._ids.get(nome_arquivo)

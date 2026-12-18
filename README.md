@@ -8,6 +8,7 @@ O **Wizard Analytics** é uma ferramenta em Python (Dash + Plotly) para extraç�
 * **Tela de projetos:** é a página inicial. Lista os projetos com o modificado por último no topo; dá para buscar (ignora acentos), criar, renomear e excluir. Um projeto excluído fica 15 dias na Lixeira. Dentro de um projeto, **‹ Projetos** volta para a lista.
 * **Projeto:** os arquivos ficam num projeto, que é **salvo sozinho** a cada ação (o "✓ Salvo" fica no alto, à direita). Recarregar a página ou reiniciar o servidor volta ao mesmo ponto: abas, gráfico, cortes, análises e estilos.
 * **Arquivos do projeto:** a barra estreita da esquerda abre a árvore de arquivos. O que sai de um arquivo aparece **debaixo dele** (▾/▸ recolhe): o arquivo de uma análise feita pelo Add to file fica **vinculado** a ela (〰 e um traço à esquerda) — um Recalcular no arquivo mãe o atualiza, e ⚠ avisa quando a análise está desatualizada lá; o nome da análise vale nos dois. Enquanto vinculado, os dados da análise não podem ser cortados nem sobrescritos nele (o mago explica); 🔗 desvincula e ele vira independente. Excluir um arquivo leva junto o que está debaixo dele, e restaurar traz de volta. A aba é só a visualização: o **✕** fecha a aba e o arquivo continua na árvore; clicar nele abre de novo, como estava. Na árvore: ✏️ renomeia e 🗑 manda para a **Lixeira**, de onde dá para restaurar por 15 dias. Um arquivo com nome repetido entra numerado ("ensaio (2).csv").
+* **Salvar gráfico** (botão da toolbar, com gráfico aberto): guarda o gráfico como está — curvas, análises no Y, estilos, títulos e todos os pontos — como um 📈 debaixo do arquivo na árvore, com o campo do nome já aberto. É uma cópia: não muda se os dados mudarem depois. Abre numa aba como qualquer arquivo, e a aparência pode ser editada.
 * **Vários arquivos ao mesmo tempo:** cada arquivo abre numa aba própria.
 * **Arquivos com poucos dados:** sem nenhuma coluna numérica (ou sem linhas), o arquivo é recusado com um aviso do mago. Com **uma única** coluna numérica, é criado o **índice** das amostras (`# índice`: 0, 1, 2…) como eixo X — clicar na coluna já manda ela pro Y, e o índice pode ser usado na Nova Análise (ex.: `índice × 0.01` para ter o tempo em segundos). O índice pode ser renomeado, mas não excluído.
 * **Gráfico de série temporal:** clique nas colunas da barra lateral para escolher o eixo X e as curvas do eixo Y; renomeie (✏️) ou exclua (🗑) canais.
@@ -94,6 +95,7 @@ Wizzard_Analytics/
     │   ├── arquivos.py            # Upload de arquivos
     │   ├── abas.py                # Trocar/fechar aba; abrir e excluir pela árvore de arquivos
     │   ├── projetos.py            # Tela de projetos: buscar, criar, renomear, excluir, restaurar
+    │   ├── grafico_salvo.py       # Botão Salvar gráfico
     │   ├── arvore_arquivos.py     # Árvore: abrir o painel, renomear, Lixeira
     │   ├── grafico.py             # Plotar Seleção / fechar gráfico
     │   ├── canais.py              # Eixos X/Y, excluir e renomear canais
@@ -112,6 +114,7 @@ Wizzard_Analytics/
     │   ├── extractor.py           # Leitura e limpeza de TXT/CSV
     │   ├── persistencia.py        # Salvar um arquivo numa pasta e reabrir igual (JSON + Parquet)
     │   ├── analise_arquivo.py     # Add to file: a análise vira um arquivo próprio do projeto
+    │   ├── grafico_salvo.py       # Salvar gráfico: cópia do arquivo como está desenhado
     │   ├── projeto.py             # Projetos: criar, listar, renomear, excluir, e os arquivos de cada um (SQLite + pastas)
     │   ├── rotulos.py             # Rótulo exibido -> nome interno de coluna
     │   ├── operations/
@@ -218,5 +221,6 @@ Botões que nascem dentro de listas reconstruídas por callbacks (canais, abas, 
    * ✅ 6.2.1 Leitura: colunas com o mesmo nome no cabeçalho são numeradas (`p1`, `p1 (2)`) em vez de o arquivo ser recusado.
    * ✅ 6.3 Árvore de arquivos e gravação automática: endereço por projeto (`/projeto/<id>`), estado separado por projeto, F5 e reinício voltam ao mesmo ponto, ✕ só fecha, Lixeira de 15 dias.    * ✅ 6.3.1 Add to file cria também um arquivo próprio no projeto ("Média móvel p (ensaio1).txt"), com o X, o resultado, σ e EP.
    * ✅ 6.5 Árvore aninhada e vínculo: o arquivo da análise fica debaixo do arquivo mãe e acompanha o Recalcular dela (⚠ quando desatualizada); o nome da análise vale nos dois; colunas da análise protegidas até Desvincular (🔗); Lixeira leva e traz o que está debaixo.
+   * ✅ 6.6 Salvar gráfico: cópia do gráfico como um 📈 debaixo do arquivo, com o nome editado direto na árvore.
    * ✅ 6.4 Tela de projetos como página inicial: lista, busca, criar, renomear, Lixeira de 15 dias, e voltar a ela pelo editor.
 7. ⏳ Revisar arquitetura: `allow_duplicate`, renderização excessiva, cache do gráfico.

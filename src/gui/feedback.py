@@ -67,6 +67,7 @@ ORIGENS_FEEDBACK = (
     'arvore-renomear',
     'arvore-restaurar',
     'arvore-desvincular',
+    'grafico-salvar',
 )
 
 TIPO_STORE_FEEDBACK = 'feedback'

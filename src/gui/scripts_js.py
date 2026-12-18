@@ -1018,6 +1018,9 @@ SCRIPT_PROJETO = r"""
     var original = window.fetch;
     // Voltar (botão do navegador) para a tela de projetos: o navegador pode
     // mostrar a página guardada, com a lista antiga.
+    document.addEventListener('focusin', function (evento) {
+        if (evento.target.matches && evento.target.matches('.arvore-item input')) evento.target.select();
+    });
     window.addEventListener('pageshow', function (evento) {
         if (evento.persisted && location.pathname === '/') location.reload();
     });

@@ -218,11 +218,12 @@ def montar_layout(estado):
                     children=html.Div([icone_colorido('MergeData_icon.png'), html.Span('Fundir arquivos', className='toolbar-tooltip')]),
                     className='toolbar-upload', disabled=menos_de_2_arquivos, n_clicks=0,
                 ),
-                dcc.Upload(
+                # Salva uma cópia do gráfico no projeto (era um dcc.Upload que
+                # só abria o seletor de arquivos). Ver src/callbacks/grafico_salvo.py.
+                html.Button(
                     id='exportar-grafico',
                     children=html.Div([icone_colorido('ExportGraph_icon.png'), html.Span('Salvar gráfico', className='toolbar-tooltip')]),
-                    className='toolbar-upload', disabled=sem_grafico,
-                    multiple=False,
+                    className='toolbar-upload', disabled=sem_grafico, n_clicks=0,
                 ),
                 dcc.Upload(
                     id='exportar-dados',
