@@ -5,6 +5,7 @@ O **Wizard Analytics** é uma ferramenta em Python (Dash + Plotly) para extraç�
 ## 🚀 Funcionalidades
 
 * **Leitura inteligente:** arquivos `TXT`/`CSV` com detecção automática de encoding, delimitador, separador decimal e cabeçalho. O que foi ajustado na leitura aparece como aviso no rodapé (⚠).
+* **Tela de projetos:** é a página inicial. Lista os projetos com o modificado por último no topo; dá para buscar (ignora acentos), criar, renomear e excluir. Um projeto excluído fica 15 dias na Lixeira. Dentro de um projeto, **‹ Projetos** volta para a lista.
 * **Projeto:** os arquivos ficam num projeto, que é **salvo sozinho** a cada ação (o "✓ Salvo" fica no alto, à direita). Recarregar a página ou reiniciar o servidor volta ao mesmo ponto: abas, gráfico, cortes, análises e estilos.
 * **Arquivos do projeto:** a barra estreita da esquerda abre a árvore de arquivos. A aba é só a visualização: o **✕** fecha a aba e o arquivo continua na árvore; clicar nele abre de novo, como estava. Na árvore: ✏️ renomeia e 🗑 manda para a **Lixeira**, de onde dá para restaurar por 15 dias. Um arquivo com nome repetido entra numerado ("ensaio (2).csv").
 * **Vários arquivos ao mesmo tempo:** cada arquivo abre numa aba própria.
@@ -69,6 +70,7 @@ Wizzard_Analytics/
     │   ├── feedback.py            # Contrato Feedback: o que o mago deve dizer (sucesso/aviso/erro/instrução)
     │   ├── estado.py              # EstadoApp: os arquivos abertos (abas) de um projeto, e salvar
     │   ├── sessoes.py             # Um EstadoApp por projeto em uso; acesso e gravação a cada pedido
+    │   ├── projetos.py            # Tela de projetos (página inicial)
     │   ├── arvore_arquivos.py     # Barra da esquerda: árvore de arquivos do projeto e Lixeira
     │   ├── components.py          # Ícones
     │   ├── eventos_graficos.py    # Leitura de edições feitas direto no gráfico (título, eixo, legenda) — ainda não ligado
@@ -82,6 +84,7 @@ Wizzard_Analytics/
     │           ├── file_menu.css      # Barra lateral (abas e colunas)
     │           ├── icon_menu.css      # Toolbar de ícones
     │           ├── status_menu.css    # Rodapé
+    │           ├── projects_menu.css  # Tela de projetos
     │           ├── tree_menu.css      # Árvore de arquivos e Lixeira
     │           └── top_menu.css       # Menu superior (Arquivo, Editar, Ajuda)
     │
@@ -90,6 +93,7 @@ Wizzard_Analytics/
     │   ├── _comum.py              # Helpers compartilhados (filtro anti-clique-fantasma, estados da toolbar)
     │   ├── arquivos.py            # Upload de arquivos
     │   ├── abas.py                # Trocar/fechar aba; abrir e excluir pela árvore de arquivos
+    │   ├── projetos.py            # Tela de projetos: buscar, criar, renomear, excluir, restaurar
     │   ├── arvore_arquivos.py     # Árvore: abrir o painel, renomear, Lixeira
     │   ├── grafico.py             # Plotar Seleção / fechar gráfico
     │   ├── canais.py              # Eixos X/Y, excluir e renomear canais
@@ -212,6 +216,6 @@ Botões que nascem dentro de listas reconstruídas por callbacks (canais, abas, 
    * ✅ 6.1 Core: salvar um arquivo numa pasta e reabrir igual — dados originais e editados, canais, análises, árvore (com ⚠/Recalcular), estilos e arquivos fundidos. `arquivo.json` + tabelas em Parquet com o código do conteúdo como nome: só se grava o que mudou, e uma gravação interrompida não estraga a anterior. Ainda sem tela. Dependência nova: `pyarrow`.
    * ✅ 6.2 Core: projetos por usuário (criar, listar com busca, renomear, excluir/restaurar) e os arquivos de cada projeto (dados e gráficos), com o TXT/CSV enviado guardado byte a byte. Tudo numa pasta fora do código (`WIZZARD_DADOS`; sem ela, `~/wizzard_dados`): é a pasta do backup. Ainda sem tela.
    * ✅ 6.2.1 Leitura: colunas com o mesmo nome no cabeçalho são numeradas (`p1`, `p1 (2)`) em vez de o arquivo ser recusado.
-   * ✅ 6.3 Árvore de arquivos e gravação automática: endereço por projeto (`/projeto/<id>`), estado separado por projeto, F5 e reinício voltam ao mesmo ponto, ✕ só fecha, Lixeira de 15 dias. Até a tela de projetos (6.4), `/` abre o último projeto usado.
-   * ✅ 6.3.1 Add to file cria também um arquivo próprio no projeto ("Média móvel p (ensaio1).txt"), com o X, o resultado, σ e EP. É uma cópia: não muda com um Recalcular no arquivo de origem.
+   * ✅ 6.3 Árvore de arquivos e gravação automática: endereço por projeto (`/projeto/<id>`), estado separado por projeto, F5 e reinício voltam ao mesmo ponto, ✕ só fecha, Lixeira de 15 dias.    * ✅ 6.3.1 Add to file cria também um arquivo próprio no projeto ("Média móvel p (ensaio1).txt"), com o X, o resultado, σ e EP. É uma cópia: não muda com um Recalcular no arquivo de origem.
+   * ✅ 6.4 Tela de projetos como página inicial: lista, busca, criar, renomear, Lixeira de 15 dias, e voltar a ela pelo editor.
 7. ⏳ Revisar arquitetura: `allow_duplicate`, renderização excessiva, cache do gráfico.

@@ -89,12 +89,17 @@ class NomeEmUso(ErroDeProjeto):
 
 @dataclass(frozen=True)
 class InfoProjeto:
-    """Uma linha da tela de projetos."""
+    """Uma linha da tela de projetos. 'excluido_em': só na Lixeira."""
     id: str
     titulo: str
     criado_em: datetime
     modificado_em: datetime
     n_arquivos: int
+    excluido_em: datetime | None = None
+
+    @property
+    def dias_restantes(self) -> int:
+        return _dias_restantes(self.excluido_em)
 
 
 @dataclass(frozen=True)
@@ -118,9 +123,13 @@ class ItemLixeira:
 
     @property
     def dias_restantes(self) -> int:
-        """Dias até ser apagado de vez, arredondado para cima (1 = último dia)."""
-        prazo = self.excluido_em + timedelta(days=DIAS_NA_LIXEIRA)
-        return max(0, math.ceil((prazo - datetime.now(timezone.utc)) / timedelta(days=1)))
+        return _dias_restantes(self.excluido_em)
+
+
+def _dias_restantes(excluido_em: datetime) -> int:
+    """Dias até ser apagado de vez, arredondado para cima (1 = último dia)."""
+    prazo = excluido_em + timedelta(days=DIAS_NA_LIXEIRA)
+    return max(0, math.ceil((prazo - datetime.now(timezone.utc)) / timedelta(days=1)))
 
 
 def _agora() -> str:
@@ -214,9 +223,9 @@ class Repositorio:
         """[InfoProjeto] do dono, o modificado por último primeiro."""
         return self._listar(dono, 'p.excluido_em IS NULL', 'p.modificado_em', busca)
 
-    def listar_excluidos(self, dono: str) -> list:
+    def listar_excluidos(self, dono: str, busca: str = '') -> list:
         """[InfoProjeto] que ainda podem ser restaurados, o último excluído primeiro."""
-        return self._listar(dono, 'p.excluido_em IS NOT NULL', 'p.excluido_em')
+        return self._listar(dono, 'p.excluido_em IS NOT NULL', 'p.excluido_em', busca)
 
     def _listar(self, dono, condicao, ordem, busca='') -> list:
         with self._banco() as banco:
@@ -479,6 +488,7 @@ def _nome_em_uso(nome: str) -> NomeEmUso:
 
 def _info_projeto(linha) -> InfoProjeto:
     return InfoProjeto(id=linha['id'], titulo=linha['titulo'], n_arquivos=linha['n_arquivos'],
+                       excluido_em=datetime.fromisoformat(linha['excluido_em']) if linha['excluido_em'] else None,
                        criado_em=datetime.fromisoformat(linha['criado_em']),
                        modificado_em=datetime.fromisoformat(linha['modificado_em']))
 

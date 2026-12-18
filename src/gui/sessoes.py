@@ -19,7 +19,7 @@ import logging
 import threading
 import time
 
-from flask import abort, has_request_context, redirect, request
+from flask import has_request_context, request
 from werkzeug.local import LocalProxy
 
 from src.core.projeto import DONO_LOCAL, NaoEncontrado
@@ -30,7 +30,6 @@ log = logging.getLogger(__name__)
 CABECALHO_PROJETO = 'X-Projeto'
 CABECALHO_SALVO = 'X-Salvo'
 CAMINHO_PROJETO = '/projeto/'
-TITULO_PADRAO = 'Meu projeto'
 
 # Projeto sem uso sai da memória (está salvo) e volta quando alguém mexe nele.
 SEGUNDOS_NA_MEMORIA = 60 * 60
@@ -47,7 +46,6 @@ class Sessoes:
     def __init__(self, repositorio):
         self.repositorio = repositorio
         self.estado = LocalProxy(self._estado_do_pedido)
-        self._vazio = EstadoApp()
         self._estados = {}              # (dono, id do projeto) -> [estado, último uso]
         self._trava = threading.RLock()
         self._ultima_limpeza = None
@@ -55,12 +53,17 @@ class Sessoes:
     # --- Qual estado -----------------------------------------------------
 
     def _estado_do_pedido(self) -> EstadoApp:
-        if not has_request_context():   # ao montar o app, antes de qualquer pedido
-            return self._vazio
-        id_projeto = request.headers.get(CABECALHO_PROJETO)
+        id_projeto = self.projeto_do_pedido()
         if not id_projeto:
-            return self._vazio
+            # Ao montar o app, ou na tela de projetos. Um vazio NOVO a cada
+            # vez: nada do que for posto nele chega a outra pessoa.
+            return EstadoApp()
         return self.abrir(dono_atual(), id_projeto)
+
+    @staticmethod
+    def projeto_do_pedido() -> str | None:
+        """O id do projeto da página; None na tela de projetos."""
+        return (request.headers.get(CABECALHO_PROJETO) or None) if has_request_context() else None
 
     def abrir(self, dono: str, id_projeto: str) -> EstadoApp:
         """O estado do projeto, carregado do disco na primeira vez. NaoEncontrado se não é do dono."""
@@ -87,12 +90,6 @@ class Sessoes:
                     continue
                 del self._estados[chave]
 
-    def projeto_inicial(self, dono: str) -> str:
-        """Enquanto não há a tela de projetos (6.4): o último usado, ou um novo."""
-        with self._trava:
-            projetos = self.repositorio.listar_projetos(dono)
-            return projetos[0].id if projetos else self.repositorio.criar_projeto(dono, TITULO_PADRAO).id
-
     # --- Ligação com o servidor -------------------------------------------
 
     def instalar(self, servidor) -> None:
@@ -101,9 +98,7 @@ class Sessoes:
 
     def _antes(self):
         self._limpar_lixeira()
-        if request.path == '/':
-            return redirect(CAMINHO_PROJETO + self.projeto_inicial(dono_atual()))
-        id_projeto = request.headers.get(CABECALHO_PROJETO)
+        id_projeto = self.projeto_do_pedido()
         if request.path.startswith(CAMINHO_PROJETO):
             id_projeto = request.path[len(CAMINHO_PROJETO):].strip('/')
         if id_projeto:
@@ -114,17 +109,21 @@ class Sessoes:
                 self.abrir(dono_atual(), id_projeto)
             except NaoEncontrado:
                 if request.path.startswith(CAMINHO_PROJETO):
-                    return 'Projeto não encontrado. <a href="/">Voltar</a>', 404
+                    return 'Projeto não encontrado. <a href="/">Ver os projetos</a>', 404
                 self._estados.pop((dono_atual(), id_projeto), None)
-                abort(404)
-        elif request.path == '/_dash-update-component':
-            abort(400)                 # sem projeto não há onde fazer nada
+                # Resposta pronta, não abort(404): com debug=True o Dash
+                # transforma o abort em erro 500, e a página não avisaria.
+                return 'Projeto não encontrado.', 404
         return None
 
     def _depois(self, resposta):
-        if request.path != '/_dash-update-component' or not request.headers.get(CABECALHO_PROJETO):
+        if request.path == '/_dash-layout':
+            # O mesmo endereço serve a tela de projetos e cada projeto: o
+            # navegador não pode reaproveitar a resposta de um no outro.
+            resposta.headers['Cache-Control'] = 'no-store'
+        if request.path != '/_dash-update-component' or not self.projeto_do_pedido():
             return resposta
-        if resposta.status_code in (400, 404):
+        if resposta.status_code == 404:
             return resposta
         try:
             if self._estado_do_pedido().salvar():

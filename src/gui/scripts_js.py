@@ -1016,6 +1016,11 @@ SCRIPT_PROJETO = r"""
 <script>
 (function () {
     var original = window.fetch;
+    // Voltar (botão do navegador) para a tela de projetos: o navegador pode
+    // mostrar a página guardada, com a lista antiga.
+    window.addEventListener('pageshow', function (evento) {
+        if (evento.persisted && location.pathname === '/') location.reload();
+    });
     function mostrarSalvo(resposta) {
         var salvo = resposta.headers.get('X-Salvo');
         var alvo = document.getElementById('menubar-salvo');

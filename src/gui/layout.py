@@ -145,6 +145,7 @@ def montar_layout(estado):
         dcc.Input(id='corte-arraste-segundo', type='number', value=None, style={'display': 'none'}),
 
         html.Div(className='menubar', children=[
+            html.A('‹ Projetos', href='/', className='menubar-projetos', title='Voltar para a lista de projetos'),
             html.Span('Arquivo', className='menubar-item'),
             html.Span('Editar', className='menubar-item'),
             html.Span('Ajuda', className='menubar-item'),

@@ -173,15 +173,16 @@ class TestServidor(Caso):
         for id_projeto in (alheio.id, 'nao-existe'):
             self.assertEqual(self.pedir(id_projeto).status_code, 404)
             self.assertEqual(self.cliente.get(f'/projeto/{id_projeto}').status_code, 404)
-        self.assertEqual(self.pedir().status_code, 400)
         self.assertEqual(self.cliente.get(f'/projeto/{self.projeto.id}').status_code, 200)
 
-    def test_inicio_leva_ao_projeto_ou_cria_o_primeiro(self):
-        self.assertEqual(self.cliente.get('/').location, f'/projeto/{self.projeto.id}')
-        self.repo.excluir_projeto(DONO_LOCAL, self.projeto.id)
-        novo = self.cliente.get('/').location
-        self.assertEqual([i.titulo for i in self.repo.listar_projetos(DONO_LOCAL)], [ss.TITULO_PADRAO])
-        self.assertEqual(self.cliente.get('/').location, novo)
+    def test_pedido_sem_projeto_nao_compartilha_nada(self):
+        self.acao = lambda: self.sessoes.estado.adicionar_arquivo('a.csv', tabela())
+        self.assertEqual(self.pedir().status_code, 200)
+        vistos = []
+        self.acao = lambda: vistos.append(len(self.sessoes.estado.arquivos))
+        self.pedir()
+        self.assertEqual(vistos, [0])
+        self.assertEqual(self.projeto.info.n_arquivos, 0)
 
     def test_disco_cheio_avisa_e_o_proximo_pedido_salva(self):
         self.acao = lambda: self.sessoes.estado.adicionar_arquivo('a.csv', tabela())
