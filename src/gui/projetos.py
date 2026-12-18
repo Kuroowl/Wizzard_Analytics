@@ -127,6 +127,9 @@ def _linha(projeto, editando):
         html.Td(projeto.n_arquivos, className='projetos-n'),
         _data(projeto.modificado_em, ha_quanto_tempo(projeto.modificado_em)),
         html.Td(className='projetos-acoes', children=[
+            html.A('⬇', href=f'/baixar/projeto/{projeto.id}', className='projetos-acao projetos-baixar',
+                   title=f"Baixar '{projeto.titulo}' inteiro (.zip, com a árvore de arquivos)",
+                   **{'aria-label': f"Baixar '{projeto.titulo}' inteiro"}),
             _acao('✏️', 'renomear', projeto, f"Renomear '{projeto.titulo}'"),
             _acao('🗑', 'excluir', projeto, f"Mandar '{projeto.titulo}' para a Lixeira"),
         ]),

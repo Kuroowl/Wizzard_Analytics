@@ -2478,3 +2478,12 @@
 }
 
 .visualizador-fechar:hover { background: rgba(0, 0, 0, 0.12); }
+
+/* Modo Exportar dados (src/gui/exportar.py): mesma camada do Salvar gráfico */
+.area-modo-exportar-edicao { background-image: linear-gradient(rgba(253, 246, 227, 0.9), rgba(253, 246, 227, 0.9)), url("../icones/ExportData_icon.png"); }
+.exportar-cabecalho { display: flex; align-items: center; justify-content: space-between; }
+.exportar-atalhos { display: flex; gap: 6px; }
+.exportar-lista { max-height: 260px; overflow-y: auto; margin-top: 6px; }
+.exportar-lista label { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-family: var(--fonte-dado); font-size: 12px; cursor: pointer; }
+.exportar-lista input { accent-color: var(--cor-accent); flex: 0 0 auto; }
+.exportar-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

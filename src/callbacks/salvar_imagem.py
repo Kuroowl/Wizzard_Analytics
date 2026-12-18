@@ -25,7 +25,8 @@ from src.gui.salvar_imagem import MAXIMO_PIXELS, renderizar_visualizador
 ESCONDIDO, VISIVEL = {'display': 'none'}, {'display': 'flex'}
 
 # Botões que desligam o modo ao ligar outra coisa.
-OUTROS_MODOS = ('nova-analise', 'nova-amostra', 'fundir-arquivos', 'aparar-dados', 'excluir-dados', 'iniciar-edicao')
+OUTROS_MODOS = ('nova-analise', 'nova-amostra', 'fundir-arquivos', 'aparar-dados', 'excluir-dados', 'iniciar-edicao',
+                'exportar-dados')
 
 JS_ALTERNAR = """
 function (n, ativo, aba) {

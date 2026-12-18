@@ -106,7 +106,8 @@
 
 .projetos-lista th:nth-child(2) { width: 90px; }
 .projetos-lista th:nth-child(3) { width: 180px; }
-.projetos-lista th:nth-child(4) { width: 110px; }
+.projetos-lista th:nth-child(4) { width: 140px; }
+.projetos-baixar { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; vertical-align: middle; }
 .projetos-lista td { height: 44px; padding: 0 14px; border-top: 1px solid var(--cor-borda); }
 .projetos-lista tbody tr:hover { background: var(--cor-accent-suave); }
 .projetos-titulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

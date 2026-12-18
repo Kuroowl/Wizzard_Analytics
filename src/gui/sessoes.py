@@ -23,6 +23,7 @@ import time
 from flask import has_request_context, request, send_file
 from werkzeug.local import LocalProxy
 
+from src.core.exportar import zip_do_projeto
 from src.core.imagem import FORMATOS, formato_de
 from src.core.projeto import DONO_LOCAL, ErroDeProjeto, NaoEncontrado
 from src.gui.estado import EstadoApp
@@ -101,6 +102,20 @@ class Sessoes:
         servidor.after_request(self._depois)
         servidor.add_url_rule(CAMINHO_PROJETO + '<id_projeto>/imagem/<id_arquivo>', 'imagem_do_projeto',
                               self._servir_imagem)
+        servidor.add_url_rule('/baixar/projeto/<id_projeto>', 'baixar_projeto', self._baixar_projeto)
+
+    def _baixar_projeto(self, id_projeto):
+        """O projeto inteiro num .zip (tela de projetos). Arquivos abertos: como estão na memória."""
+        dono = dono_atual()
+        try:
+            projeto = self.repositorio.projeto(dono, id_projeto)
+            with self._trava:
+                entrada = self._estados.get((dono, id_projeto))
+            abrir = (lambda i: entrada[0]._arquivo(i)[0]) if entrada else projeto.abrir
+            nome, conteudo = zip_do_projeto(projeto, abrir)
+        except ErroDeProjeto:
+            return 'Projeto não encontrado.', 404
+        return send_file(io.BytesIO(conteudo), mimetype='application/zip', as_attachment=True, download_name=nome)
 
     def _servir_imagem(self, id_projeto, id_arquivo):
         """

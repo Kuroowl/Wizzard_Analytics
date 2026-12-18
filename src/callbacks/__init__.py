@@ -15,6 +15,7 @@ from src.callbacks.abas import registrar_callbacks_abas
 from src.callbacks.analises import registrar_callbacks_analises
 from src.callbacks.arquivos import registrar_callbacks_arquivos
 from src.callbacks.arvore_arquivos import registrar_callbacks_arvore_arquivos
+from src.callbacks.exportar import registrar_callbacks_exportar
 from src.callbacks.salvar_imagem import registrar_callbacks_salvar_imagem
 from src.callbacks.canais import registrar_callbacks_canais
 from src.callbacks.corte import registrar_callbacks_corte
@@ -40,6 +41,7 @@ def registrar_callbacks(app, estado):
     registrar_callbacks_abas(app, estado)
     registrar_callbacks_arvore_arquivos(app, estado)
     registrar_callbacks_salvar_imagem(app, estado)
+    registrar_callbacks_exportar(app, estado)
     registrar_callbacks_grafico(app, estado)
     registrar_callbacks_canais(app, estado)
     registrar_callbacks_analises(app, estado)
