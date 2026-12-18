@@ -256,7 +256,8 @@
    ação destrutiva em andamento. */
 .toolbar-upload#nova-analise.ativo div,
 .toolbar-upload#nova-amostra.ativo div,
-.toolbar-upload#fundir-arquivos.ativo div {
+.toolbar-upload#fundir-arquivos.ativo div,
+.toolbar-upload#exportar-grafico.ativo div {
   background: rgba(47, 165, 160, 0.22);
   border-color: var(--cor-accent);
   color: var(--cor-texto-claro);
