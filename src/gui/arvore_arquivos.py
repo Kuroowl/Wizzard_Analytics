@@ -7,10 +7,9 @@ src/callbacks/arvore_arquivos.py e src/core/projeto.py.
 """
 from dash import dcc, html
 
-from src.core.projeto import DIAS_NA_LIXEIRA, TIPO_DADOS, TIPO_GRAFICO
+from src.core.projeto import DIAS_NA_LIXEIRA, TIPO_GRAFICO
 from src.gui.components import icone
 
-GRUPOS = ((TIPO_DADOS, 'Dados', '📄'), (TIPO_GRAFICO, 'Gráficos', '📈'))
 
 
 def montar_barra_arquivos(estado):
@@ -24,44 +23,89 @@ def montar_barra_arquivos(estado):
     ]
 
 
-def renderizar_arvore(estado, em_edicao=None, lixeira_aberta=False):
+def renderizar_arvore(estado, em_edicao=None, lixeira_aberta=False, recolhidos=()):
+    """
+    Os arquivos do projeto em árvore: cada arquivo com o que saiu dele
+    debaixo (análises do Add to file, gráficos salvos), recolhível com ▸/▾.
+    """
     if estado.projeto is None:
         return []
     arquivos = estado.projeto.arquivos()
-    grupos = []
-    for tipo, titulo, simbolo in GRUPOS:
-        do_grupo = [a for a in arquivos if a.tipo == tipo]
-        if do_grupo:
-            grupos.append(html.Div(titulo, className='sidebar-secao-titulo'))
-            grupos.extend(_linha(estado, info, simbolo, info.id == em_edicao) for info in do_grupo)
-    if not grupos:
-        grupos = [html.Div('Nenhum arquivo no projeto.', className='arvore-vazia')]
+    por_id = {a.id: a for a in arquivos}
+    filhos = {}
+    for info in arquivos:
+        filhos.setdefault(info.pai_id if info.pai_id in por_id else None, []).append(info)
+    recolhidos = set(recolhidos or ())
+    linhas = []
+
+    def descer(pai, nivel):
+        for info in filhos.get(pai, []):
+            tem_filhos = bool(filhos.get(info.id))
+            linhas.append(_linha(estado, info, por_id.get(info.pai_id), nivel, tem_filhos,
+                                 info.id in recolhidos, info.id == em_edicao))
+            if tem_filhos and info.id not in recolhidos:
+                descer(info.id, nivel + 1)
+    descer(None, 0)
+    if not linhas:
+        linhas = [html.Div('Nenhum arquivo no projeto.', className='arvore-vazia')]
     return [
         html.Div('Arquivos do projeto', className='arvore-titulo'),
-        html.Div(className='arvore-lista', children=grupos),
+        html.Div(className='arvore-lista', children=linhas),
         _lixeira(estado.projeto.lixeira(), lixeira_aberta),
     ]
 
 
-def _linha(estado, info, simbolo, editando):
+def _simbolo(info):
+    if info.tipo == TIPO_GRAFICO:
+        return '📈'
+    return '〰' if info.vinculado else '📄'
+
+
+def _linha(estado, info, mae, nivel, tem_filhos, recolhido, editando):
     aba = estado.aba_do_id(info.id)
     classes = 'coluna-item arvore-item'
     if aba is not None:
         classes += ' aberto' + (' ativo' if aba == estado.aba_ativa else '')
+    if info.vinculado:
+        classes += ' vinculado'
+    if tem_filhos:
+        seta = html.Button('▸' if recolhido else '▾', id={'type': 'arvore-recolher', 'id': info.id},
+                           className='arvore-seta', n_clicks=0,
+                           title='Mostrar o que saiu deste arquivo' if recolhido else 'Recolher')
+    else:
+        seta = html.Span(className='arvore-seta')
+    dica = info.nome
+    if info.nome_original not in (None, info.nome):
+        dica += f'\nEnviado como {info.nome_original}'
+    if info.vinculado and mae is not None:
+        dica += f"\nVinculado à análise de '{mae.nome}': acompanha o Recalcular de lá."
     if editando:
         rotulo = dcc.Input(id={'type': 'arvore-nome', 'id': info.id}, type='text', value=info.nome, autoFocus=True,
                            debounce=False, className='canal-rotulo-input', maxLength=150)
     else:
         rotulo = html.Button(
-            [html.Span(simbolo, className='arvore-simbolo'), info.nome],
+            [html.Span(_simbolo(info), className='arvore-simbolo'), info.nome],
             id={'type': 'arvore-abrir', 'id': info.id}, className='canal-rotulo canal-rotulo-btn', n_clicks=0,
-            title=info.nome + ('' if info.nome_original in (None, info.nome) else f'\nEnviado como {info.nome_original}'))
-    return html.Div(className=classes + (' editando' if editando else ''), children=[
+            title=dica)
+    extras = []
+    if info.pendente and mae is not None:
+        extras.append(html.Span('⚠', className='arvore-pendente',
+                                title=f"A análise de origem está desatualizada em '{mae.nome}'. "
+                                      'Use Recalcular lá para atualizar este arquivo.'))
+    if info.vinculado and mae is not None:
+        extras.append(html.Button('🔗', id={'type': 'arvore-desvincular', 'id': info.id}, className='canal-editar-btn',
+                                  title=f"Desvincular de '{mae.nome}': vira um arquivo independente, que não "
+                                        'acompanha mais a análise de origem', n_clicks=0))
+    return html.Div(className=classes + (' editando' if editando else ''),
+                    style={'paddingLeft': f'{4 + 16 * nivel}px'}, children=[
+        seta,
         rotulo,
+        *extras,
         html.Button('✏️', id={'type': 'arvore-renomear', 'id': info.id}, className='canal-editar-btn',
                     title=f"Renomear '{info.nome}'", n_clicks=0),
         html.Button('🗑', id={'type': 'arvore-excluir', 'id': info.id}, className='canal-lixeira-btn',
-                    title=f"Mandar '{info.nome}' para a Lixeira", n_clicks=0),
+                    title=f"Mandar '{info.nome}' para a Lixeira" + (' (com o que está debaixo dele)' if tem_filhos
+                                                                    else ''), n_clicks=0),
     ])
 
 
@@ -73,7 +117,9 @@ def _lixeira(itens, aberta):
     conteudo = []
     if aberta and itens:
         conteudo = [html.Div(className='lixeira-item', children=[
-            html.Span(i.arquivo.nome, className='canal-rotulo', title=i.arquivo.nome),
+            html.Span(i.arquivo.nome + (f' (+{i.n_dependentes})' if i.n_dependentes else ''), className='canal-rotulo',
+                      title=i.arquivo.nome + (f'\nCom {i.n_dependentes} arquivo(s) que estavam debaixo dele'
+                                              if i.n_dependentes else '')),
             html.Span(_dias(i.dias_restantes), className='lixeira-dias', title='Tempo até ser apagado de vez'),
             html.Button('Restaurar', id={'type': 'lixeira-restaurar', 'id': i.arquivo.id},
                         className='lixeira-restaurar', title=f"Devolver '{i.arquivo.nome}' ao projeto", n_clicks=0),

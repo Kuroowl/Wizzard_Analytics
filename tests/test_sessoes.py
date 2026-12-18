@@ -82,7 +82,7 @@ class TestEstado(Caso):
 
     def test_excluir_fecha_e_vai_para_a_lixeira(self):
         e = self.com_dois()
-        self.assertEqual(e.excluir_do_projeto(e.id_da_aba('a.csv')), 'a.csv')
+        self.assertEqual(e.excluir_do_projeto(e.id_da_aba('a.csv')), ('a.csv', 0))
         self.assertEqual(list(e.arquivos), ['b.csv'])
         self.assertEqual([i.arquivo.nome for i in self.projeto.lixeira()], ['a.csv'])
         e.salvar()

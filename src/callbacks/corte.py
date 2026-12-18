@@ -103,6 +103,11 @@ def registrar_callbacks_corte(app, estado):
             raise PreventUpdate
         if not aba_ativa or aba_ativa not in estado.arquivos:
             raise PreventUpdate
+        arquivo = estado.arquivos[aba_ativa]
+        if arquivo.vinculo is not None:
+            # Arquivo de uma análise (Add to file), vinculado à mãe: o
+            # próximo Recalcular de lá desfaria o corte.
+            return (no_update,) * 5 + (Feedback.aviso(arquivo.aviso_vinculo('cortar estes dados')),)
 
         # Preserva se o painel de edição JÁ estava aberto antes de
         # começar a seleção — 'painel_ativo' viaja dentro de

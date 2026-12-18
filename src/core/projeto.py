@@ -50,7 +50,7 @@ NOME_BANCO = 'wizzard.db'
 NOME_ORIGINAL = 'original'
 NOME_SESSAO = 'sessao.json'
 
-VERSAO_BANCO = 1
+VERSAO_BANCO = 2
 _TABELAS = """
 CREATE TABLE projetos (
     id            TEXT PRIMARY KEY,
@@ -73,6 +73,23 @@ CREATE TABLE arquivos (
 );
 CREATE UNIQUE INDEX nome_unico_no_projeto ON arquivos (projeto_id, nome) WHERE excluido_em IS NULL;
 """
+# O que muda em cada versão do banco: aplicado em ordem num banco antigo.
+_MIGRACOES = {
+    # 6.5: árvore de arquivos aninhada. pai_id = arquivo de onde veio (análise
+    # do Add to file, gráfico salvo); canal_vinculo = a análise da mãe à qual
+    # o arquivo está vinculado; pendente = a análise da mãe está com ⚠.
+    2: """
+ALTER TABLE arquivos ADD COLUMN pai_id TEXT;
+ALTER TABLE arquivos ADD COLUMN canal_vinculo TEXT;
+ALTER TABLE arquivos ADD COLUMN pendente INTEGER NOT NULL DEFAULT 0;
+""",
+}
+
+
+def _executar(banco, comandos: str) -> None:
+    for comando in comandos.split(';'):
+        if comando.strip():
+            banco.execute(comando)
 
 
 class ErroDeProjeto(ValueError):
@@ -106,7 +123,10 @@ class InfoProjeto:
 class InfoArquivo:
     """
     Um item da árvore de arquivos. 'nome_original' é o nome do TXT/CSV
-    enviado; None = não veio de um (fundido, gráfico).
+    enviado; None = não veio de um (fundido, gráfico). 'pai_id': o arquivo
+    debaixo do qual ele aparece; 'canal_vinculo': a análise da mãe à qual
+    está vinculado (None = cópia independente); 'pendente': essa análise
+    está desatualizada (⚠) na mãe.
     """
     id: str
     nome: str
@@ -114,12 +134,20 @@ class InfoArquivo:
     nome_original: str | None
     criado_em: datetime
     modificado_em: datetime
+    pai_id: str | None = None
+    canal_vinculo: str | None = None
+    pendente: bool = False
+
+    @property
+    def vinculado(self) -> bool:
+        return self.canal_vinculo is not None
 
 
 @dataclass(frozen=True)
 class ItemLixeira:
     arquivo: InfoArquivo
     excluido_em: datetime
+    n_dependentes: int = 0          # excluídos junto com ele (análises, gráficos)
 
     @property
     def dias_restantes(self) -> int:
@@ -186,10 +214,11 @@ class Repositorio:
                 raise ErroDeProjeto('Os projetos foram gravados por uma versão mais nova do Wizard Analytics. '
                                     'Atualize o programa para abri-los.')
             if versao == 0:
-                for comando in _TABELAS.split(';'):
-                    if comando.strip():
-                        banco.execute(comando)
-                banco.execute(f'PRAGMA user_version = {VERSAO_BANCO}')
+                _executar(banco, _TABELAS)
+                versao = 1
+            for numero in range(versao + 1, VERSAO_BANCO + 1):
+                _executar(banco, _MIGRACOES[numero])
+            banco.execute(f'PRAGMA user_version = {VERSAO_BANCO}')
 
     def _trava(self, id_arquivo: str) -> threading.RLock:
         return self._travas.setdefault(id_arquivo, threading.RLock())
@@ -329,11 +358,13 @@ class Projeto:
         with self._repo._banco() as banco:
             return _info_arquivo(self._linha(banco, id_arquivo))
 
-    def adicionar(self, arquivo: Arquivo, tipo: str = TIPO_DADOS, original: bytes | None = None) -> InfoArquivo:
+    def adicionar(self, arquivo: Arquivo, tipo: str = TIPO_DADOS, original: bytes | None = None,
+                  pai_id: str | None = None, canal_vinculo: str | None = None) -> InfoArquivo:
         """
         Guarda um arquivo novo no projeto, com o nome que ele tem
         (NomeEmUso se já houver um). 'original': o conteúdo do TXT/CSV
-        enviado, guardado sem mudar nada.
+        enviado, guardado sem mudar nada. 'pai_id': aparece debaixo desse
+        arquivo; 'canal_vinculo': vinculado à análise dele com esse nome.
         """
         if tipo not in TIPOS:
             raise ValueError(f'tipo desconhecido: {tipo!r}')
@@ -342,6 +373,8 @@ class Projeto:
             self._conferir(banco)
             if self._nome_usado(banco, nome):
                 raise _nome_em_uso(nome)
+            if pai_id is not None:
+                self._linha(banco, pai_id)
         id_arquivo = uuid.uuid4().hex
         pasta = self._pasta(id_arquivo)
         # Primeiro os dados, depois a linha no banco: o que está na lista
@@ -355,9 +388,10 @@ class Projeto:
                 banco.execute('BEGIN IMMEDIATE')
                 self._conferir(banco)
                 banco.execute(
-                    'INSERT INTO arquivos (id, projeto_id, nome, tipo, nome_original, criado_em, modificado_em) '
-                    'VALUES (?, ?, ?, ?, ?, ?, ?)',
-                    (id_arquivo, self.id, nome, tipo, nome if original is not None else None, agora, agora))
+                    'INSERT INTO arquivos (id, projeto_id, nome, tipo, nome_original, criado_em, modificado_em, '
+                    'pai_id, canal_vinculo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    (id_arquivo, self.id, nome, tipo, nome if original is not None else None, agora, agora,
+                     pai_id, canal_vinculo))
                 self._tocar(banco)
         except BaseException as erro:
             shutil.rmtree(pasta, ignore_errors=True)
@@ -409,29 +443,97 @@ class Projeto:
             banco.execute('UPDATE arquivos SET nome = ? WHERE id = ?', (nome, id_arquivo))
             self._tocar(banco, id_arquivo)
 
-    def excluir_arquivo(self, id_arquivo: str) -> None:
+    def excluir_arquivo(self, id_arquivo: str) -> list:
+        """
+        Manda para a Lixeira o arquivo e tudo que está debaixo dele na
+        árvore (análises, gráficos), com a mesma hora: voltam juntos.
+        Devolve os ids que saíram, o próprio primeiro.
+        """
         with self._repo._banco() as banco:
+            banco.execute('BEGIN IMMEDIATE')
             self._linha(banco, id_arquivo)
-            banco.execute('UPDATE arquivos SET excluido_em = ? WHERE id = ?', (_agora(), id_arquivo))
+            ids = [id_arquivo] + self._descendentes(banco, id_arquivo, 'IS NULL')
+            agora = _agora()
+            banco.executemany('UPDATE arquivos SET excluido_em = ? WHERE id = ?', [(agora, i) for i in ids])
             self._tocar(banco)
+        return ids
 
     def lixeira(self) -> list:
-        """[ItemLixeira], o último excluído primeiro."""
+        """
+        [ItemLixeira], o último excluído primeiro. Quem foi junto com o pai
+        não aparece sozinho: é contado em n_dependentes.
+        """
         with self._repo._banco() as banco:
             self._conferir(banco)
             linhas = banco.execute('SELECT * FROM arquivos WHERE projeto_id = ? AND excluido_em IS NOT NULL '
                                    'ORDER BY excluido_em DESC', (self.id,)).fetchall()
-        return [ItemLixeira(_info_arquivo(li), datetime.fromisoformat(li['excluido_em'])) for li in linhas]
+        quando = {li['id']: li['excluido_em'] for li in linhas}
+        junto = {li['id'] for li in linhas if li['pai_id'] in quando and quando[li['pai_id']] == li['excluido_em']}
+        filhos = {}
+        for li in linhas:
+            filhos.setdefault(li['pai_id'], []).append(li['id'])
+
+        def contar(i):
+            return sum(1 + contar(f) for f in filhos.get(i, []) if f in junto)
+        return [ItemLixeira(_info_arquivo(li), datetime.fromisoformat(li['excluido_em']), contar(li['id']))
+                for li in linhas if li['id'] not in junto]
 
     def restaurar_arquivo(self, id_arquivo: str) -> InfoArquivo:
-        """Volta para a lista; se o nome foi ocupado, ganha um número: 'a (2).csv'."""
+        """
+        Volta para a lista, com o que foi excluído junto. Se o nome foi
+        ocupado, ganha um número: 'a (2).csv'. Se o pai não está mais no
+        projeto, volta para a raiz da árvore e deixa de ser vinculado.
+        """
         with self._repo._banco() as banco:
             banco.execute('BEGIN IMMEDIATE')
             linha = self._linha(banco, id_arquivo, excluido=True)
-            nome = self._nome_livre(banco, linha['nome'])
-            banco.execute('UPDATE arquivos SET excluido_em = NULL, nome = ? WHERE id = ?', (nome, id_arquivo))
+            juntos = [i for i in self._descendentes(banco, id_arquivo, '= ?', (linha['excluido_em'],))]
+            for i in [id_arquivo] + juntos:
+                nome = self._nome_livre(banco, banco.execute('SELECT nome FROM arquivos WHERE id = ?',
+                                                             (i,)).fetchone()['nome'])
+                banco.execute('UPDATE arquivos SET excluido_em = NULL, nome = ? WHERE id = ?', (nome, i))
+            pai = linha['pai_id'] and banco.execute('SELECT 1 FROM arquivos WHERE id = ? AND excluido_em IS NULL',
+                                                    (linha['pai_id'],)).fetchone()
+            if linha['pai_id'] and not pai:
+                banco.execute('UPDATE arquivos SET pai_id = NULL, canal_vinculo = NULL, pendente = 0 WHERE id = ?',
+                              (id_arquivo,))
             self._tocar(banco)
         return self.arquivo_info(id_arquivo)
+
+    # --- Árvore e vínculos ---------------------------------------------
+
+    def vinculados(self, id_pai: str) -> list:
+        """[InfoArquivo] vinculados a análises de 'id_pai' (no projeto, não na Lixeira)."""
+        with self._repo._banco() as banco:
+            linhas = banco.execute('SELECT * FROM arquivos WHERE projeto_id = ? AND pai_id = ? AND excluido_em IS NULL '
+                                   'AND canal_vinculo IS NOT NULL', (self.id, id_pai)).fetchall()
+        return [_info_arquivo(li) for li in linhas]
+
+    def marcar_pendente(self, id_arquivo: str, pendente: bool) -> bool:
+        """Devolve se mudou."""
+        with self._repo._banco() as banco:
+            return banco.execute('UPDATE arquivos SET pendente = ? WHERE id = ? AND projeto_id = ? AND pendente != ?',
+                                 (int(pendente), id_arquivo, self.id, int(pendente))).rowcount > 0
+
+    def desvincular(self, id_arquivo: str) -> None:
+        """Deixa de acompanhar a mãe e sobe para a raiz da árvore."""
+        with self._repo._banco() as banco:
+            self._linha(banco, id_arquivo)
+            banco.execute('UPDATE arquivos SET pai_id = NULL, canal_vinculo = NULL, pendente = 0 WHERE id = ?',
+                          (id_arquivo,))
+            self._tocar(banco, id_arquivo)
+
+    def _descendentes(self, banco, id_arquivo, condicao, parametros=()) -> list:
+        """Filhos, netos... de 'id_arquivo' cujo excluido_em satisfaz 'condicao'."""
+        resultado, fila = [], [id_arquivo]
+        while fila:
+            atual = fila.pop()
+            filhos = [li['id'] for li in banco.execute(
+                f'SELECT id FROM arquivos WHERE projeto_id = ? AND pai_id = ? AND excluido_em {condicao}',
+                (self.id, atual, *parametros))]
+            resultado += filhos
+            fila += filhos
+        return resultado
 
     def nome_livre(self, nome: str) -> str:
         """'a.csv' -> 'a (2).csv', 'a (3).csv'... se já houver um."""
@@ -496,4 +598,5 @@ def _info_projeto(linha) -> InfoProjeto:
 def _info_arquivo(linha) -> InfoArquivo:
     return InfoArquivo(id=linha['id'], nome=linha['nome'], tipo=linha['tipo'], nome_original=linha['nome_original'],
                        criado_em=datetime.fromisoformat(linha['criado_em']),
-                       modificado_em=datetime.fromisoformat(linha['modificado_em']))
+                       modificado_em=datetime.fromisoformat(linha['modificado_em']),
+                       pai_id=linha['pai_id'], canal_vinculo=linha['canal_vinculo'], pendente=bool(linha['pendente']))

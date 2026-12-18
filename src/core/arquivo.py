@@ -275,6 +275,10 @@ class PreferenciasGrafico:
         return self.por_canal[nome_interno]
 
 
+class ErroVinculo(ValueError):
+    """Mudança recusada num arquivo vinculado à análise de origem. Mensagem para o usuário."""
+
+
 @dataclass
 class Arquivo:
     """
@@ -304,6 +308,11 @@ class Arquivo:
     figura: object = None
     # Veio do disco com o gráfico aberto: quem abre redesenha e apaga isto.
     reabrir_grafico: bool = False
+    # Arquivo criado pelo Add to file e ainda vinculado à análise de origem
+    # (src/core/analise_arquivo.py): {'colunas': [x', y', σ, EP], 'y': y',
+    # 'mae': nome do arquivo mãe, 'codigo': da série aplicada por último,
+    # 'rotulo': nome da análise sincronizado por último}. None = independente.
+    vinculo: dict | None = None
     # Nomes de coluna que devem nascer com status OCULTO em vez de
     # VISIVEL — hoje alimentado pelo extractor com as colunas que não
     # deram pra converter em numérico (texto/booleano/data como string):
@@ -577,7 +586,23 @@ class Arquivo:
         eixo X quando o arquivo tem uma única coluna numérica.
         """
         canal = self.canais.get(nome_interno)
-        return bool(canal) and canal.origem in (ORIGEM_INDICE, ORIGEM_EIXO_COMUM, ORIGEM_EIXO)
+        return bool(canal) and (canal.origem in (ORIGEM_INDICE, ORIGEM_EIXO_COMUM, ORIGEM_EIXO)
+                                or self.coluna_vinculada(nome_interno))
+
+    # --- Vínculo com a análise de origem (Add to file) ----------------
+
+    def coluna_vinculada(self, nome_interno: str) -> bool:
+        return self.vinculo is not None and nome_interno in self.vinculo['colunas']
+
+    def aviso_vinculo(self, acao: str) -> str:
+        """Por que 'acao' não pode ser feita enquanto o arquivo está vinculado."""
+        return (f"Não dá para {acao}: estes dados são a análise de '{self.vinculo['mae']}' e se atualizam "
+                f"com ela. Faça a mudança no arquivo de origem e use Recalcular, ou desvincule este arquivo "
+                f"(🔗 na árvore de arquivos).")
+
+    def desvincular(self) -> None:
+        """Vira um arquivo independente: os dados da análise passam a ser editáveis."""
+        self.vinculo = None
 
     def excluir_canal(self, nome_interno: str) -> None:
         """
@@ -735,6 +760,8 @@ class Arquivo:
         o Canal como "calculado" (com a fórmula). O rótulo não muda. Invalida
         o cache da figura: a coluna pode estar desenhada no gráfico.
         """
+        if self.coluna_vinculada(nome_interno):
+            raise ErroVinculo(self.aviso_vinculo(f"sobrescrever '{self.rotulo(nome_interno)}'"))
         tabela = self.tabela_da_coluna(nome_interno)
         if len(valores) != len(tabela):
             raise ValueError(f"o resultado tem {len(valores)} linhas e '{self.rotulo(nome_interno)}' tem {len(tabela)}.")
@@ -761,6 +788,8 @@ class Arquivo:
         (resultados prontos) não são cortadas. Devolve os nomes das tabelas
         que ficaram sem nenhum ponto.
         """
+        if self.vinculo is not None:
+            raise ErroVinculo(self.aviso_vinculo('cortar'))
         if modo not in ('aparar', 'excluir'):
             raise ValueError(f"modo deve ser 'aparar' ou 'excluir', não {modo!r}.")
         minimo, maximo = sorted((limite_a, limite_b))

@@ -7,6 +7,7 @@ from dash import ALL, Input, Output, State, ctx, no_update
 from dash.exceptions import PreventUpdate
 
 from src.callbacks._comum import processar_cliques_padrao
+from src.core.persistencia import ErroAoAbrir
 from src.core.projeto import ErroDeProjeto
 from src.gui.arvore_arquivos import renderizar_arvore
 from src.gui.feedback import Feedback, id_feedback, saida_feedback
@@ -41,13 +42,14 @@ def registrar_callbacks_arvore_arquivos(app, estado):
         Input('arvore-versao-store', 'data'),
         Input('arvore-edicao-store', 'data'),
         Input('lixeira-aberta-store', 'data'),
+        Input('arvore-recolhidos-store', 'data'),
         # Nova Amostragem: o Add to file cria um arquivo sem trocar de aba.
         Input(id_feedback('amostragem-arvore'), 'data'),
         prevent_initial_call=True,
     )
-    def desenhar_arvore(aba_ativa, _versao, em_edicao, lixeira_aberta, _amostragem):
+    def desenhar_arvore(aba_ativa, _versao, em_edicao, lixeira_aberta, recolhidos, _amostragem):
         estado.aba_ativa = aba_ativa
-        return renderizar_arvore(estado, em_edicao, lixeira_aberta)
+        return renderizar_arvore(estado, em_edicao, lixeira_aberta, recolhidos)
 
     @app.callback(
         Output('arvore-edicao-store', 'data'),
@@ -106,7 +108,43 @@ def registrar_callbacks_arvore_arquivos(app, estado):
         if gatilho is None:
             raise PreventUpdate
         try:
-            nome = estado.projeto.restaurar_arquivo(gatilho['id']).nome
-        except ErroDeProjeto as erro:
+            info, desvinculado = estado.restaurar_do_projeto(gatilho['id'])
+        except (ErroDeProjeto, ErroAoAbrir) as erro:
             return (versao or 0) + 1, Feedback.erro(str(erro))
-        return (versao or 0) + 1, Feedback.sucesso(f"'{nome}' voltou para o projeto. Clique nele para abrir.")
+        if desvinculado:
+            return (versao or 0) + 1, Feedback.aviso(
+                f"'{info.nome}' voltou como arquivo independente: a análise de origem não está mais no arquivo mãe.")
+        return (versao or 0) + 1, Feedback.sucesso(f"'{info.nome}' voltou para o projeto. Clique nele para abrir.")
+
+    @app.callback(
+        Output('arvore-versao-store', 'data', allow_duplicate=True),
+        saida_feedback('arvore-desvincular'),
+        Input({'type': 'arvore-desvincular', 'id': ALL}, 'n_clicks'),
+        State('arvore-versao-store', 'data'),
+        prevent_initial_call=True,
+    )
+    def desvincular(_n, versao):
+        gatilho = processar_cliques_padrao(ctx.inputs_list)
+        if gatilho is None:
+            raise PreventUpdate
+        try:
+            nome = estado.desvincular_no_projeto(gatilho['id'])
+        except (ErroDeProjeto, ErroAoAbrir) as erro:
+            return (versao or 0) + 1, Feedback.erro(str(erro))
+        return (versao or 0) + 1, Feedback.sucesso(
+            f"'{nome}' agora é independente: não acompanha mais a análise de origem, e todos os dados dele "
+            'podem ser editados.')
+
+    @app.callback(
+        Output('arvore-recolhidos-store', 'data'),
+        Input({'type': 'arvore-recolher', 'id': ALL}, 'n_clicks'),
+        State('arvore-recolhidos-store', 'data'),
+        prevent_initial_call=True,
+    )
+    def recolher(_n, recolhidos):
+        gatilho = processar_cliques_padrao(ctx.inputs_list)
+        if gatilho is None:
+            raise PreventUpdate
+        recolhidos = set(recolhidos or [])
+        recolhidos ^= {gatilho['id']}
+        return sorted(recolhidos)

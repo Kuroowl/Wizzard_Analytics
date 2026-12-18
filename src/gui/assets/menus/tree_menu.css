@@ -30,7 +30,7 @@
 
 .arvore-painel {
   display: none;
-  flex: 0 0 230px;
+  flex: 0 0 260px;
   min-width: 0;
   height: 100%;
   flex-direction: column;
@@ -137,3 +137,26 @@
 .menubar-projeto { margin-left: auto; opacity: 0.85; }
 .menubar-salvo { min-width: 110px; font-size: 11px; opacity: 0.6; }
 .menubar-salvo.erro { opacity: 1; color: #F2A65A; font-weight: 600; }
+
+/* --- árvore aninhada (6.5) --- */
+.arvore-seta {
+  flex: 0 0 16px;
+  width: 16px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--cor-texto-mudo);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+span.arvore-seta { cursor: default; }
+.arvore-seta:hover { color: var(--cor-texto-escuro); }
+
+/* Vinculado à mãe: um traço na altura do recuo mostra a dependência */
+.arvore-item.vinculado .arvore-seta { align-self: stretch; border-left: 2px solid var(--cor-accent); margin-left: 6px; flex-basis: 10px; }
+
+/* Lápis, lixeira e 🔗 só no hover: sem eles o nome usa a largura toda */
+.arvore-item:not(:hover):not(.editando) :is(.canal-editar-btn, .canal-lixeira-btn) { display: none; }
+
+.arvore-pendente { flex: 0 0 auto; color: #C9822B; font-size: 12px; cursor: help; }

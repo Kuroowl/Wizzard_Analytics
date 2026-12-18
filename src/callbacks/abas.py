@@ -95,11 +95,12 @@ def registrar_callbacks_abas(app, estado):
                     raise PreventUpdate          # já está na tela
                 aba_ativa = estado.abrir_do_projeto(gatilho_id['id'])
             elif tipo == 'arvore-excluir':
-                estava_aberto = estado.aba_do_id(gatilho_id['id']) is not None
-                nome = estado.excluir_do_projeto(gatilho_id['id'])
+                abertas_antes = set(estado.arquivos)
+                nome, juntos = estado.excluir_do_projeto(gatilho_id['id'])
+                junto = f' (com {juntos} arquivo{"s" if juntos > 1 else ""} debaixo dele)' if juntos else ''
                 mensagem = Feedback.info(
-                    f"'{nome}' foi para a Lixeira. Dá para restaurar por {DIAS_NA_LIXEIRA} dias.")
-                if not estava_aberto:
+                    f"'{nome}'{junto} foi para a Lixeira. Dá para restaurar por {DIAS_NA_LIXEIRA} dias.")
+                if set(estado.arquivos) == abertas_antes:
                     return so_mensagem(mensagem)
             else:
                 raise PreventUpdate

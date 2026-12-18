@@ -1022,6 +1022,9 @@ SCRIPT_PROJETO = r"""
         if (evento.persisted && location.pathname === '/') location.reload();
     });
     function mostrarSalvo(resposta) {
+        if (resposta.headers.get('X-Arvore') && window.dash_clientside && window.dash_clientside.set_props) {
+            window.dash_clientside.set_props('arvore-versao-store', {data: Date.now()});
+        }
         var salvo = resposta.headers.get('X-Salvo');
         var alvo = document.getElementById('menubar-salvo');
         if (!alvo) return;

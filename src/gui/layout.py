@@ -35,6 +35,7 @@ def montar_layout(estado):
         dcc.Store(id='arvore-aberta-store', data=False, storage_type='local'),
         dcc.Store(id='arvore-edicao-store', data=None),
         dcc.Store(id='lixeira-aberta-store', data=False),
+        dcc.Store(id='arvore-recolhidos-store', data=[], storage_type='local'),   # ids com os filhos recolhidos
         dcc.Store(id='arvore-versao-store', data=0),
         # Espelha 'edicao-curva-dado'.value. Existe sempre (diferente do
         # dropdown, que só nasce quando o painel de edição está aberto) —

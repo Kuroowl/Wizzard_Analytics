@@ -424,6 +424,10 @@ def registrar_callbacks_nova_analise(app, estado):
                     f"Não deu pra criar: '{arquivo.rotulo(coluna_destino)}' é de outro arquivo de origem "
                     'que as colunas da expressão (as tabelas não se alinham linha a linha).'))
 
+            if arquivo.coluna_vinculada(coluna_destino):
+                return _sem_mudanca_de_conteudo(Feedback.aviso(
+                    arquivo.aviso_vinculo(f"sobrescrever '{arquivo.rotulo(coluna_destino)}'")))
+
             # Sobrescrever os DADOS de uma coluna que já existe pode mudar
             # uma curva já desenhada — por isso redesenha se havia gráfico
             # ANTES (o método invalida o cache da figura).

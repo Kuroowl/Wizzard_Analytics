@@ -2,7 +2,7 @@ import logging
 import os
 import threading
 
-from src.core.analise_arquivo import arquivo_da_analise
+from src.core.analise_arquivo import arquivo_da_analise, codigo_da_serie, sincronizar
 from src.core.arquivo import Arquivo
 from src.core.persistencia import ErroAoAbrir, Memoria
 from src.core.plotting.plotter import construir_figura_serie_temporal
@@ -41,6 +41,9 @@ class EstadoApp:
         self._ids = {}                 # nome da aba -> id do arquivo no projeto
         self._memorias = {}            # id -> o que já foi gravado dele
         self._sessao_salva = None
+        self._sincronizados = {}       # id do arquivo filho -> (código, nome) da última sincronia
+        self._codigos = {}             # id(Serie) -> (Serie, código): não recalcular a cada pedido
+        self.arvore_mudou = False      # a árvore de arquivos mudou sem a pessoa pedir (ver sessoes.py)
         self._trava = threading.Lock()
         self.canais_selecionados = set()
         self.coluna_x = "Tempo_decorrido_s"
@@ -139,7 +142,9 @@ class EstadoApp:
             return None
         novo = arquivo_da_analise(self.arquivos[nome_arquivo], nome_canal)
         novo.nome = self.nome_livre(novo.nome)
-        return self.projeto.adicionar(novo).nome
+        info = self.projeto.adicionar(novo, pai_id=self._ids[nome_arquivo], canal_vinculo=nome_canal)
+        self._sincronizados[info.id] = (novo.vinculo['codigo'], novo.vinculo['rotulo'])
+        return info.nome
 
     def id_da_aba(self, nome_arquivo):
         return self._ids.get(nome_arquivo)
@@ -163,14 +168,70 @@ class EstadoApp:
             arquivo.reabrir_grafico = False
         return arquivo.nome
 
-    def excluir_do_projeto(self, id_arquivo) -> str:
-        """Manda para a Lixeira, fechando a aba se estiver aberta. Devolve o nome."""
-        nome = self.projeto.arquivo_info(id_arquivo).nome
+    def excluir_do_projeto(self, id_arquivo) -> tuple:
+        """
+        Manda para a Lixeira o arquivo e o que está debaixo dele, fechando
+        as abas deles. Um arquivo vinculado também sai de "Análises do
+        arquivo" da mãe. Devolve (nome, quantos foram junto).
+        """
+        info = self.projeto.arquivo_info(id_arquivo)
+        self.salvar()                          # o que estava aberto fica gravado como estava
+        if info.vinculado:
+            mae, aberta = self._arquivo(info.pai_id)
+            if info.canal_vinculo in mae.canais_derivados:
+                mae.excluir_canal_derivado(info.canal_vinculo)
+                if not aberta:
+                    self.projeto.salvar(info.pai_id, mae)
+        ids = self.projeto.excluir_arquivo(id_arquivo)
+        for i in ids:
+            self._fechar_sem_salvar(self.aba_do_id(i))
+        return info.nome, len(ids) - 1
+
+    def restaurar_do_projeto(self, id_arquivo) -> tuple:
+        """
+        Devolve da Lixeira (com o que foi junto). Um arquivo vinculado cuja
+        análise não está mais na mãe volta independente. Devolve
+        (InfoArquivo, se foi desvinculado).
+        """
+        info = self.projeto.restaurar_arquivo(id_arquivo)
+        if info.vinculado:
+            mae, _ = self._arquivo(info.pai_id)
+            if info.canal_vinculo in mae.canais_derivados:
+                return info, False
+            self.projeto.desvincular(id_arquivo)
+        arquivo = self.projeto.abrir(id_arquivo)
+        if arquivo.vinculo is None:
+            return self.projeto.arquivo_info(id_arquivo), False
+        arquivo.desvincular()
+        self.projeto.salvar(id_arquivo, arquivo)
+        return self.projeto.arquivo_info(id_arquivo), True
+
+    def desvincular_no_projeto(self, id_arquivo) -> str:
+        """O arquivo deixa de acompanhar a análise de origem. Devolve o nome."""
+        info = self.projeto.arquivo_info(id_arquivo)
+        arquivo, aberto = self._arquivo(id_arquivo)
+        arquivo.desvincular()
+        if not aberto:
+            self.projeto.salvar(id_arquivo, arquivo)
+        self.projeto.desvincular(id_arquivo)
+        self._sincronizados.pop(id_arquivo, None)
+        return info.nome
+
+    def _arquivo(self, id_arquivo) -> tuple:
+        """(Arquivo, se está aberto numa aba): o da aba, ou lido do disco."""
         aba = self.aba_do_id(id_arquivo)
         if aba is not None:
-            self.remover_arquivo(aba)          # salva antes de fechar
-        self.projeto.excluir_arquivo(id_arquivo)
-        return nome
+            return self.arquivos[aba], True
+        return self.projeto.abrir(id_arquivo), False
+
+    def _fechar_sem_salvar(self, nome_aba) -> None:
+        if nome_aba is None or nome_aba not in self.arquivos:
+            return
+        del self.arquivos[nome_aba]
+        self._memorias.pop(self._ids.pop(nome_aba, None), None)
+        self.canais_selecionados = {(n, c) for n, c in self.canais_selecionados if n != nome_aba}
+        if self.aba_ativa == nome_aba:
+            self.aba_ativa = next(reversed(self.arquivos), None)
 
     def renomear_no_projeto(self, id_arquivo, novo_nome) -> str:
         """Renomeia o arquivo e, se estiver aberta, a aba. Devolve o nome que ficou."""
@@ -206,7 +267,7 @@ class EstadoApp:
         if self.projeto is None:
             return False
         with self._trava:
-            mudou = False
+            mudou = self._sincronizar_vinculos()
             for nome, arquivo in list(self.arquivos.items()):
                 id_arquivo = self._ids.get(nome)
                 try:
@@ -219,6 +280,83 @@ class EstadoApp:
                 self.projeto.salvar_sessao(*sessao)
                 self._sessao_salva = sessao
             return mudou
+
+    # --- Vínculos (Add to file): mãe <-> filha ----------------------------
+
+    def _codigo(self, serie) -> str:
+        conhecido = self._codigos.get(id(serie))
+        if conhecido is None or conhecido[0] is not serie:
+            conhecido = self._codigos[id(serie)] = (serie, codigo_da_serie(serie))
+        return conhecido[1]
+
+    def _sincronizar_vinculos(self) -> bool:
+        """
+        Para cada arquivo aberto: acerta os arquivos vinculados às análises
+        dele (os dados depois de um Recalcular, o nome, o ⚠) e, se ele mesmo
+        é vinculado e teve a análise renomeada, acerta a mãe fechada. Os
+        abertos são gravados logo depois, em salvar(); os fechados, aqui.
+        """
+        mudou = False
+        for nome, arquivo in list(self.arquivos.items()):
+            id_arquivo = self._ids.get(nome)
+            if id_arquivo is None:
+                continue
+            try:
+                mudou |= self._como_mae(id_arquivo, arquivo)
+                mudou |= self._como_filha(id_arquivo, arquivo)
+            except NaoEncontrado:
+                continue
+        return mudou
+
+    def _como_mae(self, id_mae, mae) -> bool:
+        mudou = False
+        for filho in self.projeto.vinculados(id_mae):
+            canal = mae.canais_derivados.get(filho.canal_vinculo)
+            if canal is None:
+                # A análise saiu de "Análises do arquivo" (ou da árvore da
+                # Nova Amostragem): o arquivo dela vai para a Lixeira.
+                aba = self.aba_do_id(filho.id)
+                if aba is not None:
+                    self._salvar_arquivo(filho.id, self.arquivos[aba])
+                for i in self.projeto.excluir_arquivo(filho.id):
+                    self._fechar_sem_salvar(self.aba_do_id(i))
+                self.arvore_mudou = mudou = True
+                continue
+            if self.projeto.marcar_pendente(filho.id, mae.canal_derivado_desatualizado(canal.nome)):
+                self.arvore_mudou = True
+            codigo, aba = self._codigo(canal.serie), self.aba_do_id(filho.id)
+            if aba is None and self._sincronizados.get(filho.id) == (codigo, canal.rotulo):
+                continue
+            filha = self.arquivos[aba] if aba is not None else self.projeto.abrir(filho.id)
+            if filha.vinculo is None:          # desvinculado sem passar pelo projeto: acerta o banco
+                self.projeto.desvincular(filho.id)
+                self.arvore_mudou = True
+                continue
+            com_grafico = filha.grafico_gerado
+            mudou_mae, mudou_filha = sincronizar(mae, filha, canal.nome, codigo)
+            if mudou_filha and aba is None:
+                self.projeto.salvar(filho.id, filha)
+            elif mudou_filha and com_grafico and not filha.grafico_gerado:
+                filha.figura = construir_figura_serie_temporal(self, aba)    # aberta: o gráfico continua na tela
+            mudou |= mudou_mae or mudou_filha
+            self._sincronizados[filho.id] = (filha.vinculo['codigo'], filha.vinculo['rotulo'])
+        return mudou
+
+    def _como_filha(self, id_filha, filha) -> bool:
+        vinculo = filha.vinculo
+        if vinculo is None or filha.rotulo(vinculo['y']) == vinculo['rotulo']:
+            return False
+        info = self.projeto.arquivo_info(id_filha)
+        if not info.vinculado or self.aba_do_id(info.pai_id) is not None:
+            return False                       # mãe aberta: _como_mae dela cuida
+        mae = self.projeto.abrir(info.pai_id)
+        if info.canal_vinculo not in mae.canais_derivados:
+            return False
+        mudou_mae, mudou_filha = sincronizar(mae, filha, info.canal_vinculo)
+        if mudou_mae:
+            self.projeto.salvar(info.pai_id, mae)
+        self._sincronizados[id_filha] = (vinculo['codigo'], vinculo['rotulo'])
+        return mudou_mae or mudou_filha
 
     def _salvar_arquivo(self, id_arquivo, arquivo) -> bool:
         if id_arquivo is None:

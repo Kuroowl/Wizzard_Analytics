@@ -29,6 +29,8 @@ log = logging.getLogger(__name__)
 
 CABECALHO_PROJETO = 'X-Projeto'
 CABECALHO_SALVO = 'X-Salvo'
+# A árvore de arquivos mudou por conta própria (ex.: ⚠ de um vinculado): a página a redesenha.
+CABECALHO_ARVORE = 'X-Arvore'
 CAMINHO_PROJETO = '/projeto/'
 
 # Projeto sem uso sai da memória (está salvo) e volta quando alguém mexe nele.
@@ -126,8 +128,12 @@ class Sessoes:
         if resposta.status_code == 404:
             return resposta
         try:
-            if self._estado_do_pedido().salvar():
+            estado = self._estado_do_pedido()
+            if estado.salvar():
                 resposta.headers[CABECALHO_SALVO] = 'sim'
+            if estado.arvore_mudou:
+                estado.arvore_mudou = False
+                resposta.headers[CABECALHO_ARVORE] = 'mudou'
         except NaoEncontrado:
             pass
         except Exception:

@@ -11,8 +11,8 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from src.core.analise_arquivo import arquivo_da_analise, nome_do_arquivo
-from src.core.arquivo import Arquivo
+from src.core.analise_arquivo import arquivo_da_analise, nome_do_arquivo, sincronizar
+from src.core.arquivo import Arquivo, ErroVinculo
 from src.core.fusao import EscolhaFusao, fundir
 from src.core.projeto import Repositorio
 from src.gui.estado import EstadoApp
@@ -53,13 +53,56 @@ class TestAnaliseArquivo(unittest.TestCase):
         self.assertEqual(list(novo.df_editado.columns), ['t', 't_2'])
         self.assertEqual(novo.erros_do_canal('t_2'), [])
 
-    def test_e_uma_copia(self):
+    def test_acompanha_o_recalcular_e_refaz_as_contas(self):
         canal = analisar(self.a, 'p', 't')
-        novo = arquivo_da_analise(self.a, canal.nome)
-        antes = novo.df_editado.copy()
+        filha = arquivo_da_analise(self.a, canal.nome)
+        x, y = filha.vinculo['colunas'][:2]
+        filha.adicionar_canal_calculado('dobro', filha.df_editado[y] * 2, f"col['{y}']*2")
+        self.assertEqual(sincronizar(self.a, filha, canal.nome), (False, False))     # nada mudou
         self.a.cortar_dados('t', 2, 5)
         self.a.recalcular_derivado(canal.no_origem)
-        pd.testing.assert_frame_equal(novo.df_editado, antes)
+        self.assertEqual(sincronizar(self.a, filha, canal.nome), (False, True))
+        np.testing.assert_array_equal(filha.df_editado[y], canal.serie.y)
+        np.testing.assert_array_equal(filha.df_original[x], canal.serie.x)
+        np.testing.assert_allclose(filha.df_editado['dobro'], canal.serie.y * 2)
+        self.assertEqual(filha.erros_do_canal(y), ['sigma', 'erro_padrao'])
+
+    def test_conta_que_nao_da_mais_sai_com_aviso(self):
+        canal = analisar(self.a, 'p', 't')
+        filha = arquivo_da_analise(self.a, canal.nome)
+        filha.adicionar_canal_calculado('fixa', np.arange(len(filha.df_editado)), 'col[nao_existe]')
+        self.a.cortar_dados('t', 2, 5)
+        self.a.recalcular_derivado(canal.no_origem)
+        sincronizar(self.a, filha, canal.nome)
+        self.assertNotIn('fixa', filha.colunas_visiveis())
+        self.assertIn('fixa', filha.avisos[-1])
+
+    def test_nome_nos_dois_sentidos(self):
+        canal = analisar(self.a, 'p', 't')
+        filha = arquivo_da_analise(self.a, canal.nome)
+        y, sigma = filha.vinculo['colunas'][1:3]
+        filha.renomear_canal(y, 'Pressão média')
+        self.assertEqual(sincronizar(self.a, filha, canal.nome), (True, True))
+        self.assertEqual(canal.rotulo, 'Pressão média')
+        self.a.renomear_canal_derivado(canal.nome, 'Média')
+        sincronizar(self.a, filha, canal.nome)
+        self.assertEqual((filha.rotulo(y), filha.rotulo(sigma)), ('Média', 'σ Média'))
+
+    def test_protegido_ate_desvincular(self):
+        canal = analisar(self.a, 'p', 't')
+        filha = arquivo_da_analise(self.a, canal.nome)
+        x, y = filha.vinculo['colunas'][:2]
+        with self.assertRaises(ErroVinculo):
+            filha.cortar_dados(x, 2, 5)
+        with self.assertRaises(ErroVinculo):
+            filha.sobrescrever_canal_com_calculo(y, filha.df_editado[y] * 2, 'x')
+        filha.excluir_canal(y)
+        self.assertIn(y, filha.eixos_y_manual)
+        filha.renomear_canal(y, 'outro nome')                  # renomear pode
+        filha.desvincular()
+        filha.cortar_dados(x, 2, 5)
+        filha.excluir_canal(y)
+        self.assertNotIn(y, filha.eixos_y_manual)
 
     def test_no_fundido_o_x_e_o_comum(self):
         b = Arquivo.criar_de_leitura('b.csv', tabela())
@@ -88,6 +131,7 @@ class TestAnaliseArquivo(unittest.TestCase):
         aba = estado.abrir_do_projeto(info.id)
         self.assertEqual(len(estado.arquivos[aba].figura.data), 3)       # curva + faixa σ
         arq = estado.arquivos[aba]                                       # é um arquivo como os outros
+        arq.desvincular()
         arq.cortar_dados(arq.eixo_x_manual, 2, 8)
         analisar(arq, arq.eixos_y_manual[0], arq.eixo_x_manual, 'ajuste_polinomial', grau=1, n_pontos=5)
 
