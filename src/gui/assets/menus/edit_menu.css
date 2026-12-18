@@ -2345,3 +2345,136 @@
   font-size: 11px;
   color: var(--cor-texto-escuro);
 }
+
+/* ==========================================================================
+   Modo Salvar gráfico — painel direito (src/gui/salvar_imagem.py): mesma
+   camada das outras ferramentas, com o ícone do botão apagado de fundo.
+   ========================================================================== */
+.area-modo-salvar-edicao {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  overflow-y: auto;
+  background-color: var(--cor-fundo-grafico);
+  background-image:
+    linear-gradient(rgba(253, 246, 227, 0.9), rgba(253, 246, 227, 0.9)),
+    url("../icones/ExportGraph_icon.png");
+  background-repeat: no-repeat, no-repeat;
+  background-position: center center, center center;
+  background-size: cover, 40% auto;
+}
+
+.salvar-opcoes label { display: flex; align-items: center; gap: 6px; margin: 4px 12px 4px 0; font-size: 12px; }
+.salvar-opcoes input { accent-color: var(--cor-accent); }
+.salvar-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px; margin-top: 4px; }
+.salvar-campo-linha { display: flex; align-items: center; gap: 4px; }
+.salvar-unidade { font-size: 11px; color: var(--cor-texto-mudo); }
+.salvar-proporcoes { display: flex; align-items: center; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.salvar-proporcoes .fundir-campo-rotulo { margin: 0; }
+
+/* Moldura com a proporção da imagem final */
+.salvar-moldura-caixa {
+  height: 110px;
+  margin: 10px 0 6px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.salvar-moldura {
+  border: 1.5px dashed var(--cor-accent);
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 2px;
+  transition: width 0.15s, height 0.15s;
+}
+
+.salvar-gerar {
+  border: none;
+  border-radius: 6px;
+  padding: 10px 14px;
+  background: #1F7D79;
+  color: #fff;
+  font-family: var(--fonte-ui);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.salvar-gerar:hover { background: #1A6B67; }
+.salvar-gerar:disabled { opacity: 0.5; cursor: default; }
+
+/* ==========================================================================
+   Imagem do projeto vista por cima da tela (clique numa 🖼 da árvore)
+   ========================================================================== */
+.visualizador-imagem {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: rgba(22, 27, 34, 0.72);
+}
+
+.visualizador-caixa {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.visualizador-conteudo { display: flex; flex-direction: column; min-height: 0; }
+
+.visualizador-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px 56px 12px 16px;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.visualizador-nome { font-weight: 600; font-size: 13px; }
+.visualizador-medidas { font-size: 11px; color: var(--cor-texto-mudo); margin-top: 2px; }
+.visualizador-acoes { display: flex; gap: 8px; }
+.visualizador-acoes a { text-decoration: none; white-space: nowrap; }
+
+/* Fundo quadriculado: mostra onde a imagem termina. */
+.visualizador-imagem-area {
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  background: repeating-conic-gradient(#eee 0% 25%, #fff 0% 50%) 50% / 16px 16px;
+}
+
+.visualizador-imagem-area img {
+  display: block;
+  max-width: calc(100vw - 100px);
+  max-height: calc(100vh - 180px);
+  margin: auto;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+.visualizador-fechar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.06);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.visualizador-fechar:hover { background: rgba(0, 0, 0, 0.12); }

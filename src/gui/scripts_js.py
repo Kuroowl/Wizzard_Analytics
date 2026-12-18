@@ -1018,6 +1018,13 @@ SCRIPT_PROJETO = r"""
     var original = window.fetch;
     // Voltar (botão do navegador) para a tela de projetos: o navegador pode
     // mostrar a página guardada, com a lista antiga.
+    // Esc fecha a imagem aberta por cima da tela.
+    document.addEventListener('keydown', function (evento) {
+        var aberto = document.getElementById('visualizador-imagem');
+        if (evento.key === 'Escape' && aberto && aberto.style.display !== 'none') {
+            document.getElementById('visualizador-fechar').click();
+        }
+    });
     document.addEventListener('focusin', function (evento) {
         if (evento.target.matches && evento.target.matches('.arvore-item input')) evento.target.select();
     });

@@ -3,6 +3,7 @@ from dash import dcc, html
 from src.gui.amostragem import renderizar_amostragem_barra
 from src.gui.analises import renderizar_analises_da_aba_ativa
 from src.gui.arvore_arquivos import montar_barra_arquivos
+from src.gui.salvar_imagem import montar_visualizador, renderizar_painel_salvar
 from src.gui.components import icone_colorido
 from src.gui.fusao import renderizar_area_fundir, renderizar_painel_fundir
 from src.gui.renderizadores import (
@@ -37,6 +38,11 @@ def montar_layout(estado):
         dcc.Store(id='lixeira-aberta-store', data=False),
         dcc.Store(id='arvore-recolhidos-store', data=[], storage_type='local'),   # ids com os filhos recolhidos
         dcc.Store(id='arvore-versao-store', data=0),
+        # Salvar gráfico (src/callbacks/salvar_imagem.py): modo ligado, e a
+        # imagem que o navegador gerou, a caminho do projeto.
+        dcc.Store(id='modo-salvar-store', data=False),
+        dcc.Store(id='salvar-imagem-store', data=None),
+        montar_visualizador(),
         # Espelha 'edicao-curva-dado'.value. Existe sempre (diferente do
         # dropdown, que só nasce quando o painel de edição está aberto) —
         # é isso que permite ler a curva em edição como State em callbacks
@@ -218,8 +224,9 @@ def montar_layout(estado):
                     children=html.Div([icone_colorido('MergeData_icon.png'), html.Span('Fundir arquivos', className='toolbar-tooltip')]),
                     className='toolbar-upload', disabled=menos_de_2_arquivos, n_clicks=0,
                 ),
-                # Salva uma cópia do gráfico no projeto (era um dcc.Upload que
-                # só abria o seletor de arquivos). Ver src/callbacks/grafico_salvo.py.
+                # Liga/desliga o modo Salvar gráfico: imagem PNG/JPG no tamanho
+                # escolhido (era um dcc.Upload que só abria o seletor de
+                # arquivos). Ver src/callbacks/salvar_imagem.py.
                 html.Button(
                     id='exportar-grafico',
                     children=html.Div([icone_colorido('ExportGraph_icon.png'), html.Span('Salvar gráfico', className='toolbar-tooltip')]),
@@ -448,6 +455,9 @@ def montar_layout(estado):
                 # Camada do Merge: nome do arquivo novo, X comum e resumo.
                 html.Div(id='area-modo-fundir-edicao', className='area-modo-fundir-edicao',
                          style={'display': 'none'}, children=renderizar_painel_fundir()),
+                # Camada do Salvar gráfico: nome, formato e tamanho da imagem.
+                html.Div(id='area-modo-salvar-edicao', className='area-modo-salvar-edicao',
+                         style={'display': 'none'}, children=renderizar_painel_salvar()),
             ]),
         ]),
 

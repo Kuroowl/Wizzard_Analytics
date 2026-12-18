@@ -68,6 +68,7 @@ ORIGENS_FEEDBACK = (
     'arvore-restaurar',
     'arvore-desvincular',
     'grafico-salvar',
+    'imagem-ver',
 )
 
 TIPO_STORE_FEEDBACK = 'feedback'

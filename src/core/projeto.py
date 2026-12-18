@@ -39,7 +39,8 @@ from src.core.arquivo import Arquivo
 
 TIPO_DADOS = 'dados'
 TIPO_GRAFICO = 'grafico'
-TIPOS = (TIPO_DADOS, TIPO_GRAFICO)
+TIPO_IMAGEM = 'imagem'          # PNG/JPEG gerado pelo Salvar gráfico (6.6)
+TIPOS = (TIPO_DADOS, TIPO_GRAFICO, TIPO_IMAGEM)
 
 # Até existir login (6.7), todo projeto é deste dono.
 DONO_LOCAL = 'local'
@@ -48,6 +49,7 @@ DIAS_NA_LIXEIRA = 15
 TAMANHO_MAXIMO_NOME = 150
 NOME_BANCO = 'wizzard.db'
 NOME_ORIGINAL = 'original'
+NOME_IMAGEM = 'imagem'
 NOME_SESSAO = 'sessao.json'
 
 VERSAO_BANCO = 2
@@ -400,9 +402,47 @@ class Projeto:
             raise
         return self.arquivo_info(id_arquivo)
 
+    def adicionar_imagem(self, nome: str, conteudo: bytes, pai_id: str | None = None) -> InfoArquivo:
+        """Guarda uma imagem (PNG/JPEG) no projeto, debaixo de 'pai_id'."""
+        nome = _nome_valido(nome, 'O nome da imagem')
+        with self._repo._banco() as banco:
+            self._conferir(banco)
+            if self._nome_usado(banco, nome):
+                raise _nome_em_uso(nome)
+            if pai_id is not None:
+                self._linha(banco, pai_id)
+        id_arquivo = uuid.uuid4().hex
+        pasta = self._pasta(id_arquivo)
+        try:
+            persistencia.gravar_com_seguranca(os.path.join(pasta, NOME_IMAGEM), conteudo)
+            agora = _agora()
+            with self._repo._banco() as banco:
+                banco.execute('BEGIN IMMEDIATE')
+                self._conferir(banco)
+                banco.execute('INSERT INTO arquivos (id, projeto_id, nome, tipo, criado_em, modificado_em, pai_id) '
+                              'VALUES (?, ?, ?, ?, ?, ?, ?)', (id_arquivo, self.id, nome, TIPO_IMAGEM, agora, agora, pai_id))
+                self._tocar(banco)
+        except BaseException as erro:
+            shutil.rmtree(pasta, ignore_errors=True)
+            if isinstance(erro, sqlite3.IntegrityError):
+                raise _nome_em_uso(nome) from None
+            raise
+        return self.arquivo_info(id_arquivo)
+
+    def ler_imagem(self, id_arquivo: str) -> bytes:
+        if self.arquivo_info(id_arquivo).tipo != TIPO_IMAGEM:
+            raise NaoEncontrado('Este arquivo não é uma imagem.')
+        try:
+            with open(os.path.join(self._pasta(id_arquivo), NOME_IMAGEM), 'rb') as f:
+                return f.read()
+        except FileNotFoundError as erro:
+            raise ErroDeProjeto('A imagem não está na pasta do projeto.') from erro
+
     def abrir(self, id_arquivo: str) -> Arquivo:
         """O arquivo como estava ao ser salvo, com o nome atual."""
         info = self.arquivo_info(id_arquivo)
+        if info.tipo == TIPO_IMAGEM:
+            raise ErroDeProjeto(f"'{info.nome}' é uma imagem: ela abre por cima da tela, não numa aba.")
         with self._repo._trava(id_arquivo):
             arquivo = persistencia.abrir_arquivo(self._pasta(id_arquivo))
         arquivo.nome = info.nome

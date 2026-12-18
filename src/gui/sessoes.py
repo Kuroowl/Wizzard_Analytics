@@ -15,14 +15,16 @@ Depois de cada pedido, o que mudou é salvo. O estado fica na memória deste
 processo: o servidor roda com um processo só (várias threads).
 """
 
+import io
 import logging
 import threading
 import time
 
-from flask import has_request_context, request
+from flask import has_request_context, request, send_file
 from werkzeug.local import LocalProxy
 
-from src.core.projeto import DONO_LOCAL, NaoEncontrado
+from src.core.imagem import FORMATOS, formato_de
+from src.core.projeto import DONO_LOCAL, ErroDeProjeto, NaoEncontrado
 from src.gui.estado import EstadoApp
 
 log = logging.getLogger(__name__)
@@ -97,12 +99,30 @@ class Sessoes:
     def instalar(self, servidor) -> None:
         servidor.before_request(self._antes)
         servidor.after_request(self._depois)
+        servidor.add_url_rule(CAMINHO_PROJETO + '<id_projeto>/imagem/<id_arquivo>', 'imagem_do_projeto',
+                              self._servir_imagem)
+
+    def _servir_imagem(self, id_projeto, id_arquivo):
+        """
+        A imagem para ver (sobreposição, nova guia) ou baixar (?baixar=1).
+        Só para o dono do projeto, como todo o resto.
+        """
+        try:
+            projeto = self.repositorio.projeto(dono_atual(), id_projeto)
+            info = projeto.arquivo_info(id_arquivo)
+            conteudo = projeto.ler_imagem(id_arquivo)
+        except ErroDeProjeto:
+            return 'Imagem não encontrada.', 404
+        resposta = send_file(io.BytesIO(conteudo), mimetype=FORMATOS[formato_de(conteudo)][1],
+                             as_attachment=bool(request.args.get('baixar')), download_name=info.nome)
+        resposta.headers['Cache-Control'] = 'private, no-cache'
+        return resposta
 
     def _antes(self):
         self._limpar_lixeira()
         id_projeto = self.projeto_do_pedido()
         if request.path.startswith(CAMINHO_PROJETO):
-            id_projeto = request.path[len(CAMINHO_PROJETO):].strip('/')
+            id_projeto = request.path[len(CAMINHO_PROJETO):].strip('/').split('/')[0]
         if id_projeto:
             try:
                 # Conferido a cada pedido, mesmo com o projeto já na memória:

@@ -7,7 +7,7 @@ src/callbacks/arvore_arquivos.py e src/core/projeto.py.
 """
 from dash import dcc, html
 
-from src.core.projeto import DIAS_NA_LIXEIRA, TIPO_GRAFICO
+from src.core.projeto import DIAS_NA_LIXEIRA, TIPO_GRAFICO, TIPO_IMAGEM
 from src.gui.components import icone
 
 
@@ -56,6 +56,8 @@ def renderizar_arvore(estado, em_edicao=None, lixeira_aberta=False, recolhidos=(
 
 
 def _simbolo(info):
+    if info.tipo == TIPO_IMAGEM:
+        return '🖼'
     if info.tipo == TIPO_GRAFICO:
         return '📈'
     return '〰' if info.vinculado else '📄'
@@ -85,8 +87,10 @@ def _linha(estado, info, mae, nivel, tem_filhos, recolhido, editando):
     else:
         rotulo = html.Button(
             [html.Span(_simbolo(info), className='arvore-simbolo'), info.nome],
-            id={'type': 'arvore-abrir', 'id': info.id}, className='canal-rotulo canal-rotulo-btn', n_clicks=0,
-            title=dica)
+            # Imagem não é arquivo de dados: abre por cima da tela, não numa aba.
+            id={'type': 'arvore-imagem' if info.tipo == TIPO_IMAGEM else 'arvore-abrir', 'id': info.id},
+            className='canal-rotulo canal-rotulo-btn', n_clicks=0,
+            title=dica + ('\nClique para ver a imagem' if info.tipo == TIPO_IMAGEM else ''))
     extras = []
     if info.pendente and mae is not None:
         extras.append(html.Span('⚠', className='arvore-pendente',
