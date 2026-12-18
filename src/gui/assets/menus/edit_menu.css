@@ -2459,7 +2459,7 @@
 .visualizador-imagem-area img {
   display: block;
   max-width: calc(100vw - 100px);
-  max-height: calc(100vh - 180px);
+  max-height: calc(100vh - 250px);   /* cabe o topo e o rodapé da prévia */
   margin: auto;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
 }
@@ -2487,3 +2487,15 @@
 .exportar-lista label { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-family: var(--fonte-dado); font-size: 12px; cursor: pointer; }
 .exportar-lista input { accent-color: var(--cor-accent); flex: 0 0 auto; }
 .exportar-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Prévia do Salvar gráfico: rodapé com Descartar / Gravar no projeto */
+.visualizador-rodape {
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--cor-borda);
+}
+
+.visualizador-rodape .salvar-gerar { padding: 8px 16px; }
+.visualizador-aviso { font-size: 11px; color: var(--cor-texto-mudo); }

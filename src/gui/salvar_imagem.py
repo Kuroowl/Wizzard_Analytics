@@ -1,7 +1,7 @@
 """
 Modo Salvar gráfico (botão da toolbar, liga/desliga): painel da direita com
-nome, formato e tamanho da imagem; "Gerar imagem" a guarda no projeto,
-debaixo do arquivo, na árvore de arquivos.
+nome, formato e tamanho da imagem; "Gerar imagem" mostra a prévia por cima da tela,
+onde "Gravar no projeto" a guarda debaixo do arquivo, na árvore de arquivos.
 
 E o visualizador: clicar numa imagem da árvore a mostra por cima da tela
 (não é um arquivo de dados, então não abre numa aba).
@@ -79,23 +79,38 @@ def montar_visualizador():
     return html.Div(id='visualizador-imagem', className='visualizador-imagem', style={'display': 'none'}, children=[
         html.Div(className='visualizador-caixa', role='dialog', **{'aria-modal': 'true'}, children=[
             html.Div(id='visualizador-conteudo', className='visualizador-conteudo'),
+            # Só na prévia do Salvar gráfico: a imagem ainda não está no projeto.
+            html.Div(id='visualizador-rodape', className='visualizador-rodape', style={'display': 'none'}, children=[
+                html.Span('Prévia: a imagem ainda não está no projeto.', className='visualizador-aviso'),
+                html.Div(className='visualizador-acoes', children=[
+                    html.Button('Descartar', id='visualizador-descartar', className='fundir-botao-sec', n_clicks=0),
+                    html.Button('Gravar no projeto', id='visualizador-gravar', className='salvar-gerar', n_clicks=0),
+                ]),
+            ]),
             html.Button('✕', id='visualizador-fechar', className='visualizador-fechar', title='Fechar (Esc)',
                         n_clicks=0, **{'aria-label': 'Fechar'}),
         ]),
     ])
 
 
-def renderizar_visualizador(nome, endereco, largura, altura, dpi):
+def renderizar_visualizador(nome, endereco, largura, altura, dpi, previa=False):
+    """
+    'previa': a imagem acabou de ser gerada e ainda não foi gravada
+    ('endereco' é o próprio conteúdo, data:...): sem os links de abrir e
+    baixar, e com o rodapé Descartar / Gravar no projeto.
+    """
     medidas = f'{largura} × {altura} px'
     if dpi:
         medidas += f' · {dpi} DPI · {largura / dpi * 2.54:.1f} × {altura / dpi * 2.54:.1f} cm'
+    acoes = [] if previa else [
+        html.A('Abrir em nova guia', href=endereco, target='_blank', rel='noopener', className='fundir-botao-sec'),
+        html.A('Baixar', href=endereco + '&baixar=1', className='fundir-botao-sec'),
+    ]
     return [
         html.Div(className='visualizador-topo', children=[
-            html.Div([html.Div(nome, className='visualizador-nome'), html.Div(medidas, className='visualizador-medidas')]),
-            html.Div(className='visualizador-acoes', children=[
-                html.A('Abrir em nova guia', href=endereco, target='_blank', rel='noopener', className='fundir-botao-sec'),
-                html.A('Baixar', href=endereco + '&baixar=1', className='fundir-botao-sec'),
-            ]),
+            html.Div([html.Div(('Prévia — ' if previa else '') + nome, className='visualizador-nome'),
+                      html.Div(medidas, className='visualizador-medidas')]),
+            html.Div(className='visualizador-acoes', children=acoes),
         ]),
         html.Div(className='visualizador-imagem-area', children=[html.Img(src=endereco, alt=nome)]),
     ]

@@ -69,6 +69,7 @@ ORIGENS_FEEDBACK = (
     'arvore-desvincular',
     'grafico-salvar',
     'imagem-ver',
+    'imagem-gravar',
     'exportar',
 )
 

@@ -17,7 +17,7 @@ from dash import ALL, Input, Output, State, ctx, no_update
 from dash.exceptions import PreventUpdate
 
 from src.callbacks._comum import processar_cliques_padrao
-from src.core.imagem import ImagemInvalida, com_dpi, dimensoes, dpi, formato_de, nome_com_extensao
+from src.core.imagem import FORMATOS, ImagemInvalida, com_dpi, dimensoes, dpi, formato_de, nome_com_extensao
 from src.core.projeto import ErroDeProjeto
 from src.gui.feedback import Feedback, saida_feedback
 from src.gui.salvar_imagem import MAXIMO_PIXELS, renderizar_visualizador
@@ -168,44 +168,80 @@ def registrar_callbacks_salvar_imagem(app, estado):
         prevent_initial_call=True,
     )
 
+    def preparar(pedido):
+        """(aba, nome, conteúdo com DPI, largura, altura) da imagem gerada. ValueError com o motivo."""
+        if not pedido:
+            raise ValueError('Gere a imagem de novo.')
+        if pedido.get('erro'):
+            raise ValueError(pedido['erro'])
+        aba = pedido.get('aba')
+        if aba not in estado.arquivos:
+            raise ValueError('Abra o arquivo do gráfico antes de gerar a imagem.')
+        try:
+            conteudo = base64.b64decode(pedido['conteudo'].split(',', 1)[1])
+        except (IndexError, KeyError, binascii.Error):
+            raise ValueError('o navegador mandou uma imagem incompleta.') from None
+        largura, altura = dimensoes(conteudo)
+        if max(largura, altura) > MAXIMO_PIXELS * 1.01:
+            raise ImagemInvalida(f'a imagem passa de {MAXIMO_PIXELS} px de lado.')
+        if pedido.get('dpi'):
+            conteudo = com_dpi(conteudo, int(pedido['dpi']))
+        nome = nome_com_extensao(pedido.get('nome') or f'Gráfico {aba}', formato_de(conteudo))
+        return aba, nome, conteudo, largura, altura
+
     @app.callback(
-        Output('arvore-aberta-store', 'data', allow_duplicate=True),
-        Output('arvore-recolhidos-store', 'data', allow_duplicate=True),
-        Output('arvore-versao-store', 'data', allow_duplicate=True),
+        Output('visualizador-imagem', 'style', allow_duplicate=True),
+        Output('visualizador-conteudo', 'children', allow_duplicate=True),
+        Output('visualizador-rodape', 'style', allow_duplicate=True),
         saida_feedback('grafico-salvar'),
         Input('salvar-imagem-store', 'data'),
-        State('arvore-recolhidos-store', 'data'),
-        State('arvore-versao-store', 'data'),
         running=[(Output('salvar-gerar', 'disabled'), True, False)],
         prevent_initial_call=True,
     )
-    def guardar_imagem(pedido, recolhidos, versao):
+    def mostrar_previa(pedido):
+        """Gerar imagem: mostra a prévia por cima da tela; gravar é no botão de lá."""
         if not pedido:
             raise PreventUpdate
-        if pedido.get('erro'):
-            return no_update, no_update, no_update, Feedback.erro(pedido['erro'])
-        aba = pedido.get('aba')
-        if aba not in estado.arquivos:
-            return no_update, no_update, no_update, Feedback.erro('Abra o arquivo do gráfico antes de gerar a imagem.')
         try:
-            conteudo = base64.b64decode(pedido['conteudo'].split(',', 1)[1])
-            largura, altura = dimensoes(conteudo)
-            if max(largura, altura) > MAXIMO_PIXELS * 1.01:
-                raise ImagemInvalida(f'a imagem passa de {MAXIMO_PIXELS} px de lado.')
-            if pedido.get('dpi'):
-                conteudo = com_dpi(conteudo, int(pedido['dpi']))
-            nome = nome_com_extensao(pedido.get('nome') or f'Gráfico {aba}', formato_de(conteudo))
+            _, nome, conteudo, largura, altura = preparar(pedido)
+        except ValueError as erro:
+            return no_update, no_update, no_update, Feedback.erro(f'Não deu para gerar a imagem: {erro}')
+        endereco = f"data:{FORMATOS[formato_de(conteudo)][1]};base64,{base64.b64encode(conteudo).decode()}"
+        return (VISIVEL, renderizar_visualizador(nome, endereco, largura, altura, dpi(conteudo), previa=True),
+                VISIVEL, Feedback.info('Confira a prévia. Gravar no projeto a põe em Arquivos do projeto.'))
+
+    @app.callback(
+        Output('visualizador-imagem', 'style', allow_duplicate=True),
+        Output('visualizador-rodape', 'style', allow_duplicate=True),
+        Output('salvar-imagem-store', 'data', allow_duplicate=True),
+        Output('arvore-aberta-store', 'data', allow_duplicate=True),
+        Output('arvore-recolhidos-store', 'data', allow_duplicate=True),
+        Output('arvore-versao-store', 'data', allow_duplicate=True),
+        saida_feedback('imagem-gravar'),
+        Input('visualizador-gravar', 'n_clicks'),
+        State('salvar-imagem-store', 'data'),
+        State('arvore-recolhidos-store', 'data'),
+        State('arvore-versao-store', 'data'),
+        running=[(Output('visualizador-gravar', 'disabled'), True, False)],
+        prevent_initial_call=True,
+    )
+    def gravar(n_clicks, pedido, recolhidos, versao):
+        if not n_clicks or not pedido:
+            raise PreventUpdate
+        try:
+            aba, nome, conteudo, largura, altura = preparar(pedido)
             info = estado.salvar_imagem(aba, nome, conteudo)
-        except (ValueError, IndexError, KeyError, binascii.Error, ErroDeProjeto, OSError) as erro:
-            return no_update, no_update, no_update, Feedback.erro(f'Não deu para salvar a imagem: {erro}')
+        except (ValueError, ErroDeProjeto, OSError) as erro:
+            return (no_update,) * 6 + (Feedback.erro(f'Não deu para gravar a imagem: {erro}'),)
         recolhidos = [i for i in (recolhidos or []) if i != info.pai_id]      # mostra onde ela entrou
-        return (True, recolhidos, (versao or 0) + 1,
-                Feedback.sucesso(f"Imagem '{info.nome}' ({largura} × {altura} px) salva no projeto. "
+        return (ESCONDIDO, ESCONDIDO, None, True, recolhidos, (versao or 0) + 1,
+                Feedback.sucesso(f"Imagem '{info.nome}' ({largura} × {altura} px) gravada no projeto. "
                                  'Clique nela, em Arquivos do projeto, para ver.'))
 
     @app.callback(
         Output('visualizador-imagem', 'style'),
         Output('visualizador-conteudo', 'children'),
+        Output('visualizador-rodape', 'style'),
         saida_feedback('imagem-ver'),
         Input({'type': 'arvore-imagem', 'id': ALL}, 'n_clicks'),
         prevent_initial_call=True,
@@ -219,13 +255,21 @@ def registrar_callbacks_salvar_imagem(app, estado):
             conteudo = estado.projeto.ler_imagem(gatilho['id'])
             largura, altura = dimensoes(conteudo)
         except (ErroDeProjeto, ValueError) as erro:
-            return no_update, no_update, Feedback.erro(str(erro))
+            return no_update, no_update, no_update, Feedback.erro(str(erro))
         endereco = f"/projeto/{estado.projeto.id}/imagem/{info.id}?v={info.modificado_em.timestamp():.0f}"
-        return VISIVEL, renderizar_visualizador(info.nome, endereco, largura, altura, dpi(conteudo)), no_update
+        # Já está no projeto: sem o Gravar.
+        return VISIVEL, renderizar_visualizador(info.nome, endereco, largura, altura, dpi(conteudo)), ESCONDIDO, no_update
 
+    # ✕, Esc ou Descartar: fecha sem gravar (a prévia se perde).
     app.clientside_callback(
-        "function (n) { return n ? {display: 'none'} : window.dash_clientside.no_update; }",
+        """function () {
+            var nu = window.dash_clientside.no_update;
+            var algum = window.dash_clientside.callback_context.triggered.some(function (t) { return t.value; });
+            return algum ? [{display: 'none'}, {display: 'none'}] : [nu, nu];
+        }""",
         Output('visualizador-imagem', 'style', allow_duplicate=True),
+        Output('visualizador-rodape', 'style', allow_duplicate=True),
         Input('visualizador-fechar', 'n_clicks'),
+        Input('visualizador-descartar', 'n_clicks'),
         prevent_initial_call=True,
     )
