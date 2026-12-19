@@ -14,7 +14,7 @@ from unittest import mock
 from src.core import projeto as pj
 from src.core.projeto import DONO_LOCAL, Repositorio
 from src.gui.app import criar_app
-from src.gui.projetos import LIXEIRA, TODOS, ha_quanto_tempo, renderizar_lista
+from src.gui.projetos import LIXEIRA, TODOS, ha_quanto_tempo, nome_exibido, renderizar_lateral, renderizar_lista
 from src.gui.sessoes import CABECALHO_PROJETO, Sessoes
 
 
@@ -62,6 +62,20 @@ class TestPagina(unittest.TestCase):
         resposta = app.server.test_client().post('/_dash-update-component', json={},
                                                  headers={CABECALHO_PROJETO: 'nao-existe'})
         self.assertEqual(resposta.status_code, 404)
+
+    def test_icones_svg_lixeira_embaixo_e_perfil(self):
+        self.repo.criar_projeto(DONO_LOCAL, 'Bancada')
+        inicio = self.layout()
+        for icone in ('download-icon.svg', 'pencil-icon.svg', 'trash-icon.svg', 'user-icon.svg'):
+            self.assertIn('system_icon/' + icone, inicio)
+        self.assertNotIn('✏️', inicio)
+        self.assertIn('projetos-perfil', inicio)
+        self.assertIn(nome_exibido(DONO_LOCAL), inicio)
+        self.assertEqual(nome_exibido('bia'), 'bia')
+        botoes = renderizar_lateral(self.repo, DONO_LOCAL, LIXEIRA)
+        self.assertEqual([b.id['visao'] for b in botoes], [TODOS, LIXEIRA])   # Lixeira por último (vai para o fundo)
+        self.assertIn('projetos-lateral-lixeira', botoes[1].className)
+        self.assertIn('ativo', botoes[1].className)
 
     def test_abrir_o_inicio_nao_cria_projeto(self):
         self.assertIn('Nenhum projeto ainda', self.layout())

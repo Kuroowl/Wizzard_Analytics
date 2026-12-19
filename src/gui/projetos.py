@@ -5,17 +5,25 @@ que é o editor (src/gui/layout.py).
 
 Ver src/callbacks/projetos.py e src/core/projeto.py.
 """
+import getpass
 from datetime import datetime, timezone
 
 from dash import dcc, html
 
-from src.core.projeto import DIAS_NA_LIXEIRA, TAMANHO_MAXIMO_NOME
+from src.core.projeto import DIAS_NA_LIXEIRA, DONO_LOCAL, TAMANHO_MAXIMO_NOME
 from src.gui.components import icone
 
 TODOS = 'todos'
 LIXEIRA = 'lixeira'
 
 CAMINHO_PROJETO = '/projeto/'
+
+# Ícones de src/gui/assets/icones/system_icon/ (forma só; cor e hover vêm do CSS)
+ICONE_BAIXAR = 'system_icon/download-icon.svg'
+ICONE_RENOMEAR = 'system_icon/pencil-icon.svg'
+ICONE_LIXEIRA = 'system_icon/trash-icon.svg'
+ICONE_USUARIO = 'system_icon/user-icon.svg'
+TAMANHO_ICONE_ACAO = 16
 
 
 def ha_quanto_tempo(quando: datetime, agora: datetime | None = None) -> str:
@@ -53,8 +61,12 @@ def montar_pagina_projetos(repositorio, dono):
         html.Div(className='menubar', children=[html.Span('Wizard Analytics', className='projetos-marca')]),
 
         html.Div(className='projetos-corpo', children=[
-            html.Div(id='projetos-lateral', className='projetos-lateral',
-                     children=renderizar_lateral(repositorio, dono, TODOS)),
+            html.Div(className='projetos-lateral', children=[
+                # Só esta parte é redesenhada pelo callback (contadores, item ativo).
+                html.Div(id='projetos-lateral', className='projetos-lateral-itens',
+                         children=renderizar_lateral(repositorio, dono, TODOS)),
+                renderizar_perfil(dono),
+            ]),
             html.Div(className='projetos-principal', children=[
                 html.Div(className='projetos-topo', children=[
                     html.H1('Todos os projetos', id='projetos-titulo-pagina'),
@@ -77,13 +89,36 @@ def montar_pagina_projetos(repositorio, dono):
 
 
 def renderizar_lateral(repositorio, dono, visao):
-    itens = ((TODOS, 'Todos os projetos', len(repositorio.listar_projetos(dono))),
-             (LIXEIRA, '🗑 Lixeira', len(repositorio.listar_excluidos(dono))))
+    """'Todos os projetos' no topo; a Lixeira encostada embaixo (CSS), logo acima do perfil."""
+    itens = ((TODOS, [html.Span('Todos os projetos')], len(repositorio.listar_projetos(dono)), ''),
+             (LIXEIRA, [icone(ICONE_LIXEIRA, tamanho=14), html.Span('Lixeira')],
+              len(repositorio.listar_excluidos(dono)), ' projetos-lateral-lixeira'))
     return [
-        html.Button([html.Span(rotulo), html.Span(n, className='projetos-contador')],
+        html.Button([html.Span(rotulo, className='projetos-lateral-rotulo'), html.Span(n, className='projetos-contador')],
                     id={'type': 'projetos-visao', 'visao': chave}, n_clicks=0,
-                    className='projetos-lateral-btn' + (' ativo' if chave == visao else ''))
-        for chave, rotulo, n in itens]
+                    className='projetos-lateral-btn' + extra + (' ativo' if chave == visao else ''))
+        for chave, rotulo, n, extra in itens]
+
+
+def nome_exibido(dono):
+    """Nome no rodapé da barra. Sem login, o usuário do computador; com login, virá da conta."""
+    if dono != DONO_LOCAL:
+        return dono
+    try:
+        return getpass.getuser() or 'Usuário local'
+    except Exception:
+        return 'Usuário local'
+
+
+def renderizar_perfil(dono):
+    """Espaço reservado para o perfil de quem está usando. O menu ⋮ ganha função com o login."""
+    nome = nome_exibido(dono)
+    return html.Div(className='projetos-perfil', children=[
+        icone(ICONE_USUARIO, tamanho=20),
+        html.Span(nome, className='projetos-perfil-nome', title=nome),
+        html.Button('⋮', id='projetos-perfil-menu', className='projetos-perfil-menu', disabled=True,
+                    title='Opções da conta: chegam com o login', **{'aria-label': 'Opções da conta'}),
+    ])
 
 
 def renderizar_lista(repositorio, dono, visao, busca='', em_edicao=None):
@@ -104,8 +139,8 @@ def renderizar_lista(repositorio, dono, visao, busca='', em_edicao=None):
     ])
 
 
-def _acao(texto, acao, projeto, dica, classe='projetos-acao'):
-    return html.Button(texto, id={'type': 'projetos-acao', 'acao': acao, 'id': projeto.id}, title=dica,
+def _acao(conteudo, acao, projeto, dica, classe='projetos-acao'):
+    return html.Button(conteudo, id={'type': 'projetos-acao', 'acao': acao, 'id': projeto.id}, title=dica,
                        className=classe, n_clicks=0, **{'aria-label': dica})
 
 
@@ -127,11 +162,13 @@ def _linha(projeto, editando):
         html.Td(projeto.n_arquivos, className='projetos-n'),
         _data(projeto.modificado_em, ha_quanto_tempo(projeto.modificado_em)),
         html.Td(className='projetos-acoes', children=[
-            html.A('⬇', href=f'/baixar/projeto/{projeto.id}', className='projetos-acao projetos-baixar',
+            html.A(icone(ICONE_BAIXAR, tamanho=TAMANHO_ICONE_ACAO), href=f'/baixar/projeto/{projeto.id}',
+                   className='projetos-acao projetos-baixar',
                    title=f"Baixar '{projeto.titulo}' inteiro (.zip, com a árvore de arquivos)",
                    **{'aria-label': f"Baixar '{projeto.titulo}' inteiro"}),
-            _acao('✏️', 'renomear', projeto, f"Renomear '{projeto.titulo}'"),
-            _acao('🗑', 'excluir', projeto, f"Mandar '{projeto.titulo}' para a Lixeira"),
+            _acao(icone(ICONE_RENOMEAR, tamanho=TAMANHO_ICONE_ACAO), 'renomear', projeto, f"Renomear '{projeto.titulo}'"),
+            _acao(icone(ICONE_LIXEIRA, tamanho=TAMANHO_ICONE_ACAO), 'excluir', projeto,
+                  f"Mandar '{projeto.titulo}' para a Lixeira"),
         ]),
     ])
 

@@ -12,9 +12,57 @@
 
 .projetos-lateral {
   flex: 0 0 220px;
-  padding: 24px 10px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   background: var(--cor-superficie-escura-2);
 }
+
+/* Parte redesenhada pelo callback: Todos os projetos no topo, Lixeira no fundo */
+.projetos-lateral-itens {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 24px 10px 8px;
+}
+
+.projetos-lateral-btn.projetos-lateral-lixeira { margin-top: auto; margin-bottom: 0; }
+.projetos-lateral-rotulo { display: inline-flex; align-items: center; gap: 8px; }
+.projetos-lateral-btn .toolbar-icone { background-color: currentColor; }
+
+/* Perfil de quem está usando (espaço reservado até o login) */
+.projetos-perfil {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 10px;
+  padding: 12px 2px 14px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+  color: var(--cor-texto-claro);
+  font-size: 13px;
+}
+
+.projetos-perfil .toolbar-icone { background-color: currentColor; opacity: 0.85; }
+.projetos-perfil-nome { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.projetos-perfil-menu {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.projetos-perfil-menu:hover:not(:disabled) { opacity: 1; background: rgba(255, 255, 255, 0.08); }
+.projetos-perfil-menu:disabled { cursor: default; opacity: 0.4; }
 
 .projetos-lateral-btn {
   width: 100%;
@@ -130,8 +178,13 @@
 .projetos-acoes { text-align: right; white-space: nowrap; }
 
 .projetos-acao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
   width: 30px;
   height: 30px;
+  padding: 0;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -141,6 +194,7 @@
 }
 
 .projetos-acao:hover, .projetos-acao:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.06); }
+.projetos-acao .toolbar-icone { background-color: var(--cor-texto-escuro); }
 
 .projetos-vazio { padding: 48px 16px; text-align: center; font-size: 13px; color: var(--cor-texto-mudo); }
 
