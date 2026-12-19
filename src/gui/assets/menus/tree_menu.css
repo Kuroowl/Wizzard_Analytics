@@ -41,7 +41,6 @@
   height: 100%;
   flex-direction: column;
   background: var(--cor-superficie-escura-2);
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
   color: var(--arv-texto);
 }
 
@@ -245,3 +244,56 @@ span.arvore-seta { cursor: default; }
 .menubar-projeto { margin-left: auto; opacity: 0.85; }
 .menubar-salvo { min-width: 110px; font-size: 11px; opacity: 0.6; }
 .menubar-salvo.erro { opacity: 1; color: #F2A65A; font-weight: 600; }
+
+/* --- Divisória entre a árvore e o painel do arquivo ---
+   Faixa fina no tom da barra estreita. Com a árvore aberta, arrastar muda a
+   largura dela (scripts_js.py). O botão do meio abre/fecha: [>] mostra,
+   [<] recolhe; a seta é desenhada em CSS. */
+.arvore-divisor {
+  flex: 0 0 5px;
+  position: relative;
+  z-index: 20;
+  background: var(--cor-superficie-escura);
+}
+
+.arvore-divisor.aberta { cursor: col-resize; }
+/* Verde só na área de arrastar: com o mouse no botão, só o botão acende */
+.arvore-divisor.aberta:hover:not(:has(.arvore-rebater:hover)), .arvore-divisor.arrastando { background: var(--cor-accent); }
+
+.arvore-rebater {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 14px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 3px;
+  background: var(--cor-superficie-escura);
+  color: #8B98A8;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.arvore-rebater:hover, .arvore-rebater:focus-visible {
+  border-color: var(--cor-accent);
+  color: var(--cor-accent);
+  background: #1F3A40;   /* verde translúcido do destaque sobre o fundo escuro, sem transparência */
+}
+
+/* Seta fina: fechada aponta para a direita (>), aberta para a esquerda (<) */
+.arvore-rebater-seta {
+  width: 5px;
+  height: 5px;
+  margin-left: -2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.arvore-divisor.aberta .arvore-rebater-seta { margin-left: 2px; transform: rotate(135deg); }

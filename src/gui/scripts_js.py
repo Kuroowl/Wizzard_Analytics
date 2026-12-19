@@ -92,6 +92,50 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     window.addEventListener('wizzard-arvore', alinharRodape);
 
+    // Divisória da árvore de arquivos ('#arvore-divisor', arvore_arquivos.py):
+    // com a árvore aberta, arrastar em qualquer ponto dela (menos no botão
+    // do meio) muda a largura da árvore. A largura fica guardada no
+    // navegador. Eventos delegados: a divisória pode ser redesenhada.
+    var ARVORE_MIN = 180, ARVORE_MAX = 520, CHAVE_LARGURA = 'wizzard-arvore-largura';
+    function aplicarLarguraArvore(largura) {
+        var painel = document.getElementById('arvore-painel');
+        if (!painel || !largura) return;
+        largura = Math.max(ARVORE_MIN, Math.min(ARVORE_MAX, largura));
+        painel.style.flexBasis = largura + 'px';
+        return largura;
+    }
+    function larguraGuardada() {
+        try { return parseInt(window.localStorage.getItem(CHAVE_LARGURA), 10) || null; } catch (e) { return null; }
+    }
+    var arrastandoArvore = false;
+    document.addEventListener('mousedown', function (e) {
+        var divisor = e.target.closest && e.target.closest('#arvore-divisor');
+        if (!divisor || e.target.closest('#arvore-rebater') || !divisor.classList.contains('aberta')) return;
+        arrastandoArvore = true;
+        divisor.classList.add('arrastando');
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+        e.preventDefault();
+    });
+    document.addEventListener('mousemove', function (e) {
+        if (!arrastandoArvore) return;
+        var painel = document.getElementById('arvore-painel');
+        if (!painel) return;
+        var largura = aplicarLarguraArvore(e.clientX - painel.getBoundingClientRect().left);
+        try { window.localStorage.setItem(CHAVE_LARGURA, largura); } catch (err) { /* sem storage: só nesta visita */ }
+        alinharRodape();
+    });
+    document.addEventListener('mouseup', function () {
+        if (!arrastandoArvore) return;
+        arrastandoArvore = false;
+        var divisor = document.getElementById('arvore-divisor');
+        if (divisor) divisor.classList.remove('arrastando');
+        document.body.style.cursor = 'default';
+        document.body.style.userSelect = 'auto';
+    });
+    // Ao abrir (e ao carregar a página), volta à largura que a pessoa deixou.
+    window.addEventListener('wizzard-arvore', function () { aplicarLarguraArvore(larguraGuardada()); alinharRodape(); });
+
     function iniciar() {
         var sidebar = document.querySelector('.sidebar');
         var painelDireito = document.querySelector('.painel-direito');

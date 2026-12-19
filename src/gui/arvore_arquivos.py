@@ -25,6 +25,14 @@ def montar_barra_arquivos(estado):
                         title='Arquivos do projeto', n_clicks=0),
         ]),
         html.Div(id='arvore-painel', className='arvore-painel', children=renderizar_arvore(estado)),
+        # Divisória entre a árvore e o painel do arquivo: arrastar muda a
+        # largura da árvore (scripts_js.py); o botão do meio abre/fecha,
+        # como o botão da barra estreita. A seta (CSS) aponta para onde vai.
+        html.Div(id='arvore-divisor', className='arvore-divisor', children=[
+            html.Button(html.Span(className='arvore-rebater-seta'), id='arvore-rebater', className='arvore-rebater',
+                        n_clicks=0, title='Mostrar os arquivos do projeto',
+                        **{'aria-label': 'Mostrar ou recolher os arquivos do projeto'}),
+        ]),
     ]
 
 

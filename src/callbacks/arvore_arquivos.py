@@ -17,20 +17,26 @@ def registrar_callbacks_arvore_arquivos(app, estado):
 
     # Só no navegador: abrir o painel não muda nada no projeto. A escolha fica
     # guardada nele (storage local).
+    # Dois botões fazem o mesmo: o da barra estreita e o do meio da divisória.
     app.clientside_callback(
-        "function (n, aberta) { return n ? !aberta : window.dash_clientside.no_update; }",
+        "function (n, n2, aberta) { return (n || n2) ? !aberta : window.dash_clientside.no_update; }",
         Output('arvore-aberta-store', 'data'),
         Input('arvore-alternar', 'n_clicks'),
+        Input('arvore-rebater', 'n_clicks'),
         State('arvore-aberta-store', 'data'),
         prevent_initial_call=True,
     )
     app.clientside_callback(
         """function (aberta) {
             setTimeout(function () { window.dispatchEvent(new Event('wizzard-arvore')); }, 0);
-            return ['arvore-painel' + (aberta ? ' aberta' : ''), 'barra-lateral-btn' + (aberta ? ' ativo' : '')];
+            return ['arvore-painel' + (aberta ? ' aberta' : ''), 'barra-lateral-btn' + (aberta ? ' ativo' : ''),
+                    'arvore-divisor' + (aberta ? ' aberta' : ''),
+                    aberta ? 'Recolher os arquivos do projeto' : 'Mostrar os arquivos do projeto'];
         }""",
         Output('arvore-painel', 'className'),
         Output('arvore-alternar', 'className'),
+        Output('arvore-divisor', 'className'),
+        Output('arvore-rebater', 'title'),
         Input('arvore-aberta-store', 'data'),
     )
 
