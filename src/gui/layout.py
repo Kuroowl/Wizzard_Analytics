@@ -5,7 +5,7 @@ from src.gui.analises import renderizar_analises_da_aba_ativa
 from src.gui.arvore_arquivos import montar_barra_arquivos
 from src.gui.exportar import renderizar_painel_exportar
 from src.gui.salvar_imagem import montar_visualizador, renderizar_painel_salvar
-from src.gui.components import icone_colorido
+from src.gui.components import ICONE_CASA, LOGO_SVG, TAMANHO_LOGO, icone, icone_colorido
 from src.gui.fusao import renderizar_area_fundir, renderizar_painel_fundir
 from src.gui.renderizadores import (
     renderizar_abas_estilo_chrome, renderizar_area_grafico, renderizar_colunas_da_aba_ativa,
@@ -154,7 +154,10 @@ def montar_layout(estado):
         dcc.Input(id='corte-arraste-segundo', type='number', value=None, style={'display': 'none'}),
 
         html.Div(className='menubar', children=[
-            html.A('‹ Projetos', href='/', className='menubar-projetos', title='Voltar para a lista de projetos'),
+            # Logo; com o mouse em cima vira a casinha (CSS). Leva para a lista de projetos.
+            html.A([icone_colorido(LOGO_SVG, tamanho=TAMANHO_LOGO), icone(ICONE_CASA, tamanho=TAMANHO_LOGO)],
+                   href='/', className='menubar-projetos', title='Voltar para a lista de projetos',
+                   **{'aria-label': 'Voltar para a lista de projetos'}),
             html.Span('Arquivo', className='menubar-item'),
             html.Span('Editar', className='menubar-item'),
             html.Span('Ajuda', className='menubar-item'),

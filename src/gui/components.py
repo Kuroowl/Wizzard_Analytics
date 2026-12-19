@@ -5,6 +5,13 @@ from dash import html, get_asset_url
 # árvore de arquivos). 12 px cabem no botão de 18 px dessas listas; a cor
 # segue o 'color' do botão (cinza parado; verde/vermelho no hover).
 ICONE_LAPIS = 'system_icon/pencil-icon.svg'
+
+# Logo do Wizard: PNG na tela de projetos, SVG no editor (onde, com o mouse
+# em cima, vira o ícone de casa para voltar aos projetos).
+LOGO_PNG = 'wizard-logo.png'
+LOGO_SVG = 'wizard-logo.svg'
+ICONE_CASA = 'system_icon/home-icon.svg'
+TAMANHO_LOGO = 22
 ICONE_LIXEIRA = 'system_icon/trash-icon.svg'
 TAMANHO_ICONE_LISTA = 12
 

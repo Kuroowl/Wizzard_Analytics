@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from dash import dcc, html
 
 from src.core.projeto import DIAS_NA_LIXEIRA, DONO_LOCAL, TAMANHO_MAXIMO_NOME
-from src.gui.components import icone
+from src.gui.components import LOGO_PNG, TAMANHO_LOGO, icone, icone_colorido
 
 TODOS = 'todos'
 LIXEIRA = 'lixeira'
@@ -60,7 +60,8 @@ def montar_pagina_projetos(repositorio, dono):
         dcc.Store(id='projetos-edicao-store', data=None),     # id do projeto sendo renomeado
         dcc.Store(id='projetos-versao-store', data=0),        # pede para redesenhar a lista
 
-        html.Div(className='menubar', children=[html.Span('Wizard Analytics', className='projetos-marca')]),
+        html.Div(className='menubar', children=[html.Span([icone_colorido(LOGO_PNG, tamanho=TAMANHO_LOGO), html.Span('Wizard Analytics')],
+                                                                     className='projetos-marca')]),
 
         html.Div(className='projetos-corpo', children=[
             html.Div(className='projetos-lateral', children=[

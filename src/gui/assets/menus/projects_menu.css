@@ -6,7 +6,8 @@
   height: 100vh;
 }
 
-.projetos-marca { font-weight: 600; }
+.projetos-marca { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.projetos-marca .toolbar-icone-colorido { display: block; }
 
 .projetos-corpo { display: flex; min-height: 0; }
 
@@ -206,8 +207,25 @@
 .projetos-vazio { padding: 48px 16px; text-align: center; font-size: 13px; color: var(--cor-texto-mudo); }
 
 /* No editor: volta para esta tela */
-.menubar-projetos { color: inherit; text-decoration: none; opacity: 0.85; padding: 4px 2px; }
-.menubar-projetos:hover { opacity: 1; text-decoration: underline; }
+.menubar-projetos {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Parado mostra o logo colorido; com o mouse (ou foco pelo teclado) vira a casinha */
+.menubar-projetos .toolbar-icone-colorido { display: block; }
+.menubar-projetos .toolbar-icone { display: none; background-color: var(--cor-texto-claro); }
+.menubar-projetos:hover, .menubar-projetos:focus-visible { background: rgba(255, 255, 255, 0.08); }
+.menubar-projetos:hover .toolbar-icone-colorido,
+.menubar-projetos:focus-visible .toolbar-icone-colorido { display: none; }
+.menubar-projetos:hover .toolbar-icone,
+.menubar-projetos:focus-visible .toolbar-icone { display: block; }
 
 @media (max-width: 760px) {
   .projetos-lateral { flex-basis: 150px; }
