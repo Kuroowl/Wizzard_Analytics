@@ -2499,3 +2499,11 @@
 
 .visualizador-rodape .salvar-gerar { padding: 8px 16px; }
 .visualizador-aviso { font-size: 11px; color: var(--cor-texto-mudo); }
+
+/* Olhos em SVG (see-icon / closed-eye-icon): pintam com a cor do botão.
+   Desligado: cinza; ligado: verde de destaque. */
+.amostragem-olho-btn { color: var(--cor-texto-mudo); filter: none; }
+.amostragem-olho-btn.ligado { color: var(--cor-accent); }
+.amostragem-olho-btn .toolbar-icone,
+.amostragem-acao-btn .toolbar-icone { background-color: currentColor; }
+.amostragem-acao-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }

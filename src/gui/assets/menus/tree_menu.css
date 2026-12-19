@@ -29,47 +29,151 @@
 .barra-lateral-btn.ativo { opacity: 1; background: var(--cor-accent); }
 
 .arvore-painel {
+  /* Mesmo tom da barra dos botões grandes (.toolbar), contínuo com a barra estreita */
+  --arv-texto: #C9D2DC;
+  --arv-forte: #FFFFFF;
+  --arv-mudo: #8B98A8;
+  --arv-guia: rgba(255, 255, 255, 0.18);
+  --arv-hover: rgba(255, 255, 255, 0.06);
   display: none;
   flex: 0 0 260px;
   min-width: 0;
   height: 100%;
   flex-direction: column;
-  background: var(--cor-fundo);
-  border-right: 1px solid var(--cor-borda);
+  background: var(--cor-superficie-escura-2);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--arv-texto);
 }
 
 .arvore-painel.aberta { display: flex; }
 
 .arvore-titulo {
   flex: 0 0 auto;
-  padding: 10px 14px 8px 14px;
-  font-size: 12px;
+  padding: 12px 14px 9px 14px;
+  font-size: 11px;
   font-weight: 600;
-  border-bottom: 1px solid var(--cor-borda);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--arv-mudo);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .arvore-lista {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 6px 12px 6px;
+  padding: 6px 6px 12px 6px;
 }
-
-.arvore-lista .sidebar-secao-titulo { margin-top: 12px; padding: 0 8px; }
-
-.arvore-simbolo { margin-right: 6px; }
-
-/* Aberto numa aba: texto mais forte. O da aba ativa: fundo. */
-.arvore-item { color: var(--cor-texto-mudo); }
-.arvore-item.aberto { color: var(--cor-texto-escuro); }
-.arvore-item.ativo { background: var(--cor-accent-suave); }
 
 .arvore-vazia {
   padding: 12px 8px;
   font-size: 11px;
   font-style: italic;
-  color: var(--cor-texto-mudo);
+  color: var(--arv-mudo);
 }
+
+/* --- linha de um arquivo --- */
+.arvore-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 6px 0 4px;
+  border-radius: 4px;
+  font-family: var(--fonte-dado);
+  font-size: 12px;
+  color: var(--arv-texto);
+  user-select: none;
+}
+
+.arvore-item:hover { background: var(--arv-hover); }
+.arvore-item.aberto { color: var(--arv-forte); }
+.arvore-item.ativo { background: rgba(47, 165, 160, 0.18); box-shadow: inset 2px 0 0 var(--cor-accent); }
+
+.arvore-rotulo { display: flex; align-items: center; gap: 7px; }
+.arvore-rotulo:hover { background: transparent; }
+.arvore-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.arvore-simbolo { display: flex; flex: 0 0 auto; }
+.arvore-simbolo .toolbar-icone { background-color: currentColor; }
+.arvore-simbolo.dados { color: #78C1F7; }
+.arvore-simbolo.vinculado { color: var(--cor-accent); }
+.arvore-simbolo.imagem { color: #E0B464; }
+
+/* Seta de recolher: um 'v' feito de borda, que gira */
+.arvore-seta {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--arv-mudo);
+  cursor: pointer;
+}
+
+span.arvore-seta { cursor: default; }
+.arvore-seta:hover { color: var(--arv-forte); background: var(--arv-hover); }
+
+.arvore-chevron {
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.12s;
+}
+
+.arvore-seta.recolhida .arvore-chevron { margin-top: 0; margin-left: -3px; transform: rotate(-45deg); }
+
+/* Lápis, lixeira e desvincular: só no hover da linha, na cor da árvore */
+.arvore-item :is(.canal-editar-btn, .canal-lixeira-btn) { color: var(--arv-mudo); opacity: 1; }
+.arvore-item:not(:hover):not(.editando) :is(.canal-editar-btn, .canal-lixeira-btn) { display: none; }
+.arvore-item .canal-editar-btn:hover { color: var(--cor-accent); background: rgba(47, 165, 160, 0.18); }
+.arvore-item .canal-lixeira-btn:hover { color: #E57373; background: rgba(229, 115, 115, 0.16); }
+.arvore-item :is(.canal-editar-btn, .canal-lixeira-btn) .toolbar-icone { background-color: currentColor; }
+
+.arvore-item .canal-rotulo-input {
+  background: var(--cor-superficie-escura);
+  color: var(--arv-forte);
+  border: 1px solid var(--cor-accent);
+}
+
+.arvore-pendente { flex: 0 0 auto; color: #E0B464; font-size: 12px; cursor: help; }
+
+/* --- linhas-guia ---
+   Os filhos ficam num bloco recuado; cada filho desenha a sua parte da
+   linha vertical (::before) e um braço até ele (::after):
+       ensaio1.csv
+         ├──── Média
+         └──── grafico.png
+   A vertical fica sob o centro da seta do pai (12 px). No último filho ela
+   para no braço. Folha (sem filhos) não tem seta: o braço vai até o ícone. */
+.arvore-filhos { margin-left: 12px; }
+
+.arvore-filhos > .arvore-no { position: relative; padding-left: 14px; }
+
+.arvore-filhos > .arvore-no::before,
+.arvore-filhos > .arvore-no::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  background: var(--arv-guia);
+  pointer-events: none;
+}
+
+.arvore-filhos > .arvore-no::before { top: 0; bottom: 0; width: 1px; }
+.arvore-filhos > .arvore-no:last-child::before { bottom: auto; height: 14px; }
+.arvore-filhos > .arvore-no::after { top: 14px; width: 18px; height: 1px; }
+.arvore-filhos > .arvore-no.folha::after { width: 34px; }
+
+/* Vinculado à mãe (acompanha o Recalcular de lá): o braço fica verde */
+.arvore-filhos > .arvore-no.vinculado::after { background: var(--cor-accent); }
 
 /* --- Lixeira (pé do painel) --- */
 .lixeira {
@@ -77,26 +181,26 @@
   max-height: 50%;
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--cor-borda);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .lixeira-btn {
   flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   border: none;
   background: transparent;
-  padding: 9px 14px;
+  padding: 10px 14px;
   text-align: left;
   font-family: var(--fonte-ui);
   font-size: 12px;
-  color: var(--cor-texto-mudo);
+  color: var(--arv-mudo);
   cursor: pointer;
 }
 
-/* Ícone SVG da lixeira antes do texto, na cor do texto do botão */
-.lixeira-btn { display: flex; align-items: center; gap: 6px; }
 .lixeira-btn .toolbar-icone { background-color: currentColor; }
-
-.lixeira-btn:hover, .lixeira.aberta .lixeira-btn { color: var(--cor-texto-escuro); background: rgba(0, 0, 0, 0.035); }
+.lixeira-btn:hover, .lixeira.aberta .lixeira-btn { color: var(--arv-forte); background: var(--arv-hover); }
 
 .lixeira-lista { min-height: 0; overflow-y: auto; padding: 0 6px; }
 .lixeira.aberta .lixeira-lista { padding-bottom: 8px; }
@@ -109,25 +213,25 @@
   padding: 5px 8px;
   font-family: var(--fonte-dado);
   font-size: 12px;
-  color: var(--cor-texto-mudo);
+  color: var(--arv-texto);
 }
 
 .lixeira-item .canal-rotulo { flex: 1 1 100%; }
-.lixeira-dias { flex: 1 1 auto; font-size: 10px; }
+.lixeira-dias { flex: 1 1 auto; font-size: 10px; color: var(--arv-mudo); }
 
 .lixeira-restaurar {
   flex: 0 0 auto;
-  border: 1px solid var(--cor-borda);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 4px;
-  background: #fff;
+  background: transparent;
   padding: 2px 6px;
   font-family: var(--fonte-ui);
   font-size: 10px;
-  color: var(--cor-texto-escuro);
+  color: var(--arv-texto);
   cursor: pointer;
 }
 
-.lixeira-restaurar:hover { border-color: var(--cor-accent); }
+.lixeira-restaurar:hover { border-color: var(--cor-accent); color: var(--arv-forte); background: rgba(47, 165, 160, 0.18); }
 
 /* Durante 'Aparar/Excluir dados' a sidebar fica inativa; a árvore também
    (trocar de arquivo no meio da seleção não faz sentido). */
@@ -141,26 +245,3 @@
 .menubar-projeto { margin-left: auto; opacity: 0.85; }
 .menubar-salvo { min-width: 110px; font-size: 11px; opacity: 0.6; }
 .menubar-salvo.erro { opacity: 1; color: #F2A65A; font-weight: 600; }
-
-/* --- árvore aninhada (6.5) --- */
-.arvore-seta {
-  flex: 0 0 16px;
-  width: 16px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--cor-texto-mudo);
-  font-size: 10px;
-  cursor: pointer;
-}
-
-span.arvore-seta { cursor: default; }
-.arvore-seta:hover { color: var(--cor-texto-escuro); }
-
-/* Vinculado à mãe: um traço na altura do recuo mostra a dependência */
-.arvore-item.vinculado .arvore-seta { align-self: stretch; border-left: 2px solid var(--cor-accent); margin-left: 6px; flex-basis: 10px; }
-
-/* Lápis, lixeira e 🔗 só no hover: sem eles o nome usa a largura toda */
-.arvore-item:not(:hover):not(.editando) :is(.canal-editar-btn, .canal-lixeira-btn) { display: none; }
-
-.arvore-pendente { flex: 0 0 auto; color: #C9822B; font-size: 12px; cursor: help; }

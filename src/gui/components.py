@@ -15,6 +15,10 @@ TAMANHO_LOGO = 22
 ICONE_LIXEIRA = 'system_icon/trash-icon.svg'
 TAMANHO_ICONE_LISTA = 12
 
+# Olho de mostrar/esconder no gráfico (Nova Amostragem)
+ICONE_VER = 'system_icon/see-icon.svg'
+ICONE_ESCONDER = 'system_icon/closed-eye-icon.svg'
+
 
 def icone_lapis():
     return icone(ICONE_LAPIS, tamanho=TAMANHO_ICONE_LISTA)

@@ -41,7 +41,7 @@ from dash import dcc, get_asset_url, html
 
 from src.core.operations.amostragem import OPERACOES, parametros_iniciais, rotulo_operacao
 from src.core.plotting.plotter import cor_da_coluna
-from src.gui.components import icone_lapis, icone_lixeira
+from src.gui.components import ICONE_ESCONDER, ICONE_VER, icone, icone_lapis, icone_lixeira
 
 
 # Botões da barra, na ordem. 'model_fit' ainda não existe no core: aparece
@@ -283,8 +283,9 @@ def _linha_no(arquivo, no, eixo_x, nivel, contexto, segmentos=None):
                 if any(s in ('inicio', 'pai', 'fim') for s in (segmentos or [])) else None,
             ],
         )
+    # O olho mostra o estado: aberto = no gráfico; fechado = escondido.
     olho = html.Button(
-        '👁', id=id_acao('olho', no.id), n_clicks=0, disabled=not compativel,
+        icone(ICONE_VER if no.visivel and compativel else ICONE_ESCONDER, tamanho=13), id=id_acao('olho', no.id), n_clicks=0, disabled=not compativel,
         title=('Esconder do gráfico' if no.visivel else 'Mostrar no gráfico') if compativel
         else f"Só pode ser mostrada com X = '{arquivo.rotulo(no.eixo_x)}'",
         className='amostragem-olho-btn' + (' ligado' if no.visivel and compativel else ''),
@@ -519,6 +520,13 @@ def renderizar_cartao_no(arquivo, no, eixo_x, contexto):
     ])
 
 
+def _rotulo_olho(visivel):
+    """Texto do botão Mostrar/Esconder, com o olho que diz o que o clique faz."""
+    if visivel:
+        return [icone(ICONE_ESCONDER, tamanho=14), html.Span('Esconder do gráfico')]
+    return [icone(ICONE_VER, tamanho=14), html.Span('Mostrar no gráfico')]
+
+
 def renderizar_selecionada(arquivo, eixo_x, contexto):
     """
     Seção 'Análise selecionada': o cartão (detalhes recolhíveis, ⚠ com
@@ -531,7 +539,7 @@ def renderizar_selecionada(arquivo, eixo_x, contexto):
     if no is None:
         corpo = [html.Div('Clique numa análise na árvore, ou aplique uma operação.',
                           className='amostragem-vazio')]
-        mostrar = html.Button('👁 Mostrar no gráfico', disabled=True, className='amostragem-acao-btn')
+        mostrar = html.Button(_rotulo_olho(False), disabled=True, className='amostragem-acao-btn')
         add = html.Button('Add to file', disabled=True, className='amostragem-acao-btn principal',
                           title='Selecione uma análise na árvore')
     else:
@@ -539,7 +547,7 @@ def renderizar_selecionada(arquivo, eixo_x, contexto):
         canal = arquivo.canal_da_analise(no.id)
         corpo = [renderizar_cartao_no(arquivo, no, eixo_x, contexto)]
         mostrar = html.Button(
-            '👁 Esconder do gráfico' if no.visivel and compativel else '👁 Mostrar no gráfico',
+            _rotulo_olho(no.visivel and compativel),
             id=id_acao('mostrar', no.id), n_clicks=0, disabled=not compativel,
             title='' if compativel else f"Só pode ser mostrada com X = '{arquivo.rotulo(no.eixo_x)}'",
             className='amostragem-acao-btn' + (' ligado' if no.visivel and compativel else ''))

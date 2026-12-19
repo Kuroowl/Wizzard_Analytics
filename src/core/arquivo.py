@@ -598,7 +598,7 @@ class Arquivo:
         """Por que 'acao' não pode ser feita enquanto o arquivo está vinculado."""
         return (f"Não dá para {acao}: estes dados são a análise de '{self.vinculo['mae']}' e se atualizam "
                 f"com ela. Faça a mudança no arquivo de origem e use Recalcular, ou desvincule este arquivo "
-                f"(🔗 na árvore de arquivos).")
+                f"(corrente partida na árvore de arquivos).")
 
     def desvincular(self) -> None:
         """Vira um arquivo independente: os dados da análise passam a ser editáveis."""
