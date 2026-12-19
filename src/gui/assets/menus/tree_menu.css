@@ -92,6 +92,10 @@
   cursor: pointer;
 }
 
+/* Ícone SVG da lixeira antes do texto, na cor do texto do botão */
+.lixeira-btn { display: flex; align-items: center; gap: 6px; }
+.lixeira-btn .toolbar-icone { background-color: currentColor; }
+
 .lixeira-btn:hover, .lixeira.aberta .lixeira-btn { color: var(--cor-texto-escuro); background: rgba(0, 0, 0, 0.035); }
 
 .lixeira-lista { min-height: 0; overflow-y: auto; padding: 0 6px; }

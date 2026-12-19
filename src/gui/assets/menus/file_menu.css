@@ -591,3 +591,9 @@
   border-top: none;
   padding-top: 4px;
 }
+
+/* Lápis e lixeira em SVG (src/gui/assets/icones/system_icon/, ver
+   icone_lapis/icone_lixeira em components.py): o ícone pinta com o 'color'
+   do botão, então o hover verde (lápis) e vermelho (lixeira) continuam. */
+.canal-editar-btn .toolbar-icone,
+.canal-lixeira-btn .toolbar-icone { background-color: currentColor; }

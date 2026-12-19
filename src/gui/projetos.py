@@ -1,6 +1,6 @@
 """
 Tela de projetos (página '/'): a lista dos projetos de quem está usando, com
-busca, criar, renomear, e a Lixeira. Abrir um projeto leva a /projeto/<id>,
+busca, criar, copiar, renomear, e a Lixeira. Abrir um projeto leva a /projeto/<id>,
 que é o editor (src/gui/layout.py).
 
 Ver src/callbacks/projetos.py e src/core/projeto.py.
@@ -19,6 +19,8 @@ LIXEIRA = 'lixeira'
 CAMINHO_PROJETO = '/projeto/'
 
 # Ícones de src/gui/assets/icones/system_icon/ (forma só; cor e hover vêm do CSS)
+ICONE_PROJETO = 'system_icon/archive-line-icon.svg'
+ICONE_COPIAR = 'system_icon/copied-icon.svg'
 ICONE_BAIXAR = 'system_icon/download-icon.svg'
 ICONE_RENOMEAR = 'system_icon/pencil-icon.svg'
 ICONE_LIXEIRA = 'system_icon/trash-icon.svg'
@@ -155,13 +157,15 @@ def _linha(projeto, editando):
     else:
         # <a> comum (não dcc.Link): abrir é carregar outra página, e assim
         # funciona também abrir em outra aba do navegador.
-        titulo = html.A([icone('file.svg', tamanho=16), html.Span(projeto.titulo)], href=CAMINHO_PROJETO + projeto.id,
+        titulo = html.A([icone(ICONE_PROJETO, tamanho=16), html.Span(projeto.titulo)], href=CAMINHO_PROJETO + projeto.id,
                         className='projetos-link')
     return html.Tr(className='editando' if editando else '', children=[
         html.Td(titulo, className='projetos-titulo'),
         html.Td(projeto.n_arquivos, className='projetos-n'),
         _data(projeto.modificado_em, ha_quanto_tempo(projeto.modificado_em)),
         html.Td(className='projetos-acoes', children=[
+            _acao(icone(ICONE_COPIAR, tamanho=TAMANHO_ICONE_ACAO), 'copiar', projeto,
+                  f"Fazer uma cópia de '{projeto.titulo}'"),
             html.A(icone(ICONE_BAIXAR, tamanho=TAMANHO_ICONE_ACAO), href=f'/baixar/projeto/{projeto.id}',
                    className='projetos-acao projetos-baixar',
                    title=f"Baixar '{projeto.titulo}' inteiro (.zip, com a árvore de arquivos)",

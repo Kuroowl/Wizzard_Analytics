@@ -66,7 +66,7 @@ class TestPagina(unittest.TestCase):
     def test_icones_svg_lixeira_embaixo_e_perfil(self):
         self.repo.criar_projeto(DONO_LOCAL, 'Bancada')
         inicio = self.layout()
-        for icone in ('download-icon.svg', 'pencil-icon.svg', 'trash-icon.svg', 'user-icon.svg'):
+        for icone in ('archive-line-icon.svg', 'copied-icon.svg', 'download-icon.svg', 'pencil-icon.svg', 'trash-icon.svg', 'user-icon.svg'):
             self.assertIn('system_icon/' + icone, inicio)
         self.assertNotIn('✏️', inicio)
         self.assertIn('projetos-perfil', inicio)

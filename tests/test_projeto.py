@@ -103,6 +103,55 @@ class TestProjetos(Caso):
         volta = self.repo.restaurar_projeto('ana', p.id)
         self.assertEqual(len(volta.abrir(info.id).df_editado), 50)
 
+    def test_copiar_projeto(self):
+        p = self.repo.criar_projeto('ana', 'Bancada')
+        mae = p.adicionar(ensaio('mae.csv'), original=CSV)
+        filho = p.adicionar(ensaio('analise.csv'), pai_id=mae.id, canal_vinculo='Média')
+        p.adicionar_imagem('grafico.png', b'\x89PNG imagem', pai_id=mae.id)
+        sumido = p.adicionar(ensaio('na lixeira.csv'))
+        p.excluir_arquivo(sumido.id)
+        p.salvar_sessao([mae.id, filho.id, sumido.id], filho.id)
+
+        copia = self.repo.copiar_projeto('ana', p.id)
+        self.assertNotEqual(copia.id, p.id)
+        self.assertEqual(copia.info.titulo, 'Bancada (cópia)')
+        self.assertEqual(self.repo.listar_projetos('ana')[0].id, copia.id)     # a cópia vai para o topo
+        nomes = {i.nome: i for i in copia.arquivos()}
+        self.assertEqual(set(nomes), {'mae.csv', 'analise.csv', 'grafico.png'})  # o da Lixeira não vai
+        self.assertEqual(copia.lixeira(), [])
+        nova_mae, novo_filho = nomes['mae.csv'], nomes['analise.csv']
+        self.assertNotIn(nova_mae.id, {i.id for i in p.arquivos()})
+        self.assertEqual((novo_filho.pai_id, novo_filho.canal_vinculo), (nova_mae.id, 'Média'))
+        self.assertEqual(nomes['grafico.png'].pai_id, nova_mae.id)
+        self.assertEqual(copia.ler_original(nova_mae.id), CSV)
+        self.assertEqual(copia.ler_imagem(nomes['grafico.png'].id), b'\x89PNG imagem')
+        pd.testing.assert_frame_equal(copia.abrir(novo_filho.id).df_original, p.abrir(filho.id).df_original)
+        self.assertEqual(copia.ler_sessao(), ([nova_mae.id, novo_filho.id], novo_filho.id))
+
+        # Independentes: mexer na cópia não muda o original
+        copia.renomear_arquivo(nova_mae.id, 'outro.csv')
+        copia.excluir_arquivo(novo_filho.id)
+        self.assertEqual({i.nome for i in p.arquivos()}, {'mae.csv', 'analise.csv', 'grafico.png'})
+
+    def test_copiar_titulo_longo_e_de_outro_dono(self):
+        p = self.repo.criar_projeto('ana', 'x' * pj.TAMANHO_MAXIMO_NOME)
+        titulo = self.repo.copiar_projeto('ana', p.id).info.titulo
+        self.assertEqual(len(titulo), pj.TAMANHO_MAXIMO_NOME)
+        self.assertTrue(titulo.endswith(' (cópia)'))
+        with self.assertRaises(pj.NaoEncontrado):
+            self.repo.copiar_projeto('bia', p.id)
+        self.assertEqual(len(self.repo.listar_projetos('bia')), 0)
+
+    def test_copiar_falha_no_meio_nao_deixa_resto(self):
+        p = self.repo.criar_projeto('ana', 'Bancada')
+        p.adicionar(ensaio())
+        antes = set(os.listdir(os.path.join(self.raiz, 'projetos')))
+        with mock.patch.object(pj.shutil, 'copytree', side_effect=OSError('disco cheio')):
+            with self.assertRaises(OSError):
+                self.repo.copiar_projeto('ana', p.id)
+        self.assertEqual(set(os.listdir(os.path.join(self.raiz, 'projetos'))), antes)
+        self.assertEqual(len(self.repo.listar_projetos('ana')), 1)
+
     def test_limpar_so_o_que_passou_do_prazo(self):
         velho, novo = self.repo.criar_projeto('ana', 'velho'), self.repo.criar_projeto('ana', 'novo')
         velho.adicionar(ensaio())

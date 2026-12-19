@@ -41,6 +41,7 @@ from dash import dcc, get_asset_url, html
 
 from src.core.operations.amostragem import OPERACOES, parametros_iniciais, rotulo_operacao
 from src.core.plotting.plotter import cor_da_coluna
+from src.gui.components import icone_lapis, icone_lixeira
 
 
 # Botões da barra, na ordem. 'model_fit' ainda não existe no core: aparece
@@ -294,10 +295,10 @@ def _linha_no(arquivo, no, eixo_x, nivel, contexto, segmentos=None):
         children=[
             rotulo,
             olho,
-            html.Button('✏️', id=id_acao('renomear', no.id), n_clicks=0,
+            html.Button(icone_lapis(), id=id_acao('renomear', no.id), n_clicks=0,
                         title='Salvar o nome' if renomeando else f"Renomear '{no.nome}'",
                         className='canal-editar-btn'),
-            html.Button('🗑', id=id_acao('excluir', no.id), n_clicks=0,
+            html.Button(icone_lixeira(), id=id_acao('excluir', no.id), n_clicks=0,
                         title=(f"Clique de novo para excluir '{no.nome}' (sai também de Análises do arquivo)"
                                if contexto['confirmar'] == no.id else
                                f"Excluir '{no.nome}' e as análises que saíram dela"),

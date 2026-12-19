@@ -1,6 +1,22 @@
 from dash import html, get_asset_url
 
 
+# Lápis e lixeira das listas do editor (canais, análises, Nova Amostragem,
+# árvore de arquivos). 12 px cabem no botão de 18 px dessas listas; a cor
+# segue o 'color' do botão (cinza parado; verde/vermelho no hover).
+ICONE_LAPIS = 'system_icon/pencil-icon.svg'
+ICONE_LIXEIRA = 'system_icon/trash-icon.svg'
+TAMANHO_ICONE_LISTA = 12
+
+
+def icone_lapis():
+    return icone(ICONE_LAPIS, tamanho=TAMANHO_ICONE_LISTA)
+
+
+def icone_lixeira():
+    return icone(ICONE_LIXEIRA, tamanho=TAMANHO_ICONE_LISTA)
+
+
 def icone(nome_arquivo, tamanho=None):
     """
     Ícone via CSS mask-image: o SVG define só a FORMA, a COR e o TAMANHO vêm

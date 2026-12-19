@@ -113,6 +113,9 @@ def registrar_callbacks_projetos(app, repositorio):
                 titulo = repositorio.projeto(dono, id_projeto).info.titulo
                 repositorio.excluir_projeto(dono, id_projeto)
                 mensagem = f"'{titulo}' foi para a Lixeira. Dá para restaurar por {DIAS_NA_LIXEIRA} dias."
+            elif acao == 'copiar':
+                copia = repositorio.copiar_projeto(dono, id_projeto)
+                mensagem = f"Cópia criada: '{copia.info.titulo}'."
             elif acao == 'restaurar':
                 mensagem = f"'{repositorio.restaurar_projeto(dono, id_projeto).info.titulo}' voltou para os projetos."
         except ErroDeProjeto as erro:

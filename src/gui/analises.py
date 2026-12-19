@@ -9,6 +9,8 @@ nome põe no Y (ou tira, na caixa Y:), lápis renomeia, lixeira exclui.
 """
 from dash import dcc, html
 
+from src.gui.components import icone_lapis, icone_lixeira
+
 from src.core.operations.amostragem import rotulo_operacao
 from src.gui.erros import botoes_erro
 
@@ -60,9 +62,9 @@ def linha_analise(arquivo, aba_ativa, nome, id_type_rotulo, dica_clique, em_edic
     return html.Div(className=classes, children=[
         rotulo,
         *botoes_erro(arquivo, aba_ativa, nome),
-        html.Button('✏️', id={'type': 'botao-editar-analise', 'arquivo': aba_ativa, 'canal': nome},
+        html.Button(icone_lapis(), id={'type': 'botao-editar-analise', 'arquivo': aba_ativa, 'canal': nome},
                     className='canal-editar-btn', title=f"Renomear '{canal.rotulo}'", n_clicks=0),
-        html.Button('🗑', id={'type': 'botao-excluir-analise', 'arquivo': aba_ativa, 'canal': nome},
+        html.Button(icone_lixeira(), id={'type': 'botao-excluir-analise', 'arquivo': aba_ativa, 'canal': nome},
                     className='canal-lixeira-btn',
                     title=f"Tirar '{canal.rotulo}' de Análises do arquivo (a análise continua na árvore)",
                     n_clicks=0),

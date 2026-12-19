@@ -8,7 +8,7 @@ src/callbacks/arvore_arquivos.py e src/core/projeto.py.
 from dash import dcc, html
 
 from src.core.projeto import DIAS_NA_LIXEIRA, TIPO_GRAFICO, TIPO_IMAGEM
-from src.gui.components import icone
+from src.gui.components import icone, icone_lapis, icone_lixeira
 
 
 
@@ -105,9 +105,9 @@ def _linha(estado, info, mae, nivel, tem_filhos, recolhido, editando):
         seta,
         rotulo,
         *extras,
-        html.Button('✏️', id={'type': 'arvore-renomear', 'id': info.id}, className='canal-editar-btn',
+        html.Button(icone_lapis(), id={'type': 'arvore-renomear', 'id': info.id}, className='canal-editar-btn',
                     title=f"Renomear '{info.nome}'", n_clicks=0),
-        html.Button('🗑', id={'type': 'arvore-excluir', 'id': info.id}, className='canal-lixeira-btn',
+        html.Button(icone_lixeira(), id={'type': 'arvore-excluir', 'id': info.id}, className='canal-lixeira-btn',
                     title=f"Mandar '{info.nome}' para a Lixeira" + (' (com o que está debaixo dele)' if tem_filhos
                                                                     else ''), n_clicks=0),
     ])
@@ -131,7 +131,7 @@ def _lixeira(itens, aberta):
     elif aberta:
         conteudo = [html.Div('A Lixeira está vazia.', className='arvore-vazia')]
     return html.Div(className='lixeira' + (' aberta' if aberta else ''), children=[
-        html.Button(f"🗑 Lixeira{f' ({len(itens)})' if itens else ''}", id={'type': 'lixeira-alternar', 'id': ''},
+        html.Button([icone_lixeira(), html.Span(f"Lixeira{f' ({len(itens)})' if itens else ''}")], id={'type': 'lixeira-alternar', 'id': ''},
                     className='lixeira-btn', n_clicks=0,
                     title=f'Arquivos excluídos ficam aqui por {DIAS_NA_LIXEIRA} dias e depois são apagados de vez'),
         html.Div(className='lixeira-lista', children=conteudo),

@@ -272,6 +272,56 @@ class Repositorio:
         with self._banco() as banco:
             banco.execute('UPDATE projetos SET excluido_em = ? WHERE id = ?', (_agora(), id_projeto))
 
+    def copiar_projeto(self, dono: str, id_projeto: str) -> 'Projeto':
+        """
+        Projeto novo, "<título> (cópia)", com uma cópia de cada arquivo que
+        está no projeto (dados, análises, imagens, a árvore e os vínculos).
+        O que está na Lixeira do projeto não vai. As abas abertas também são
+        copiadas: a cópia abre como o original estava.
+        """
+        origem = self.projeto(dono, id_projeto)
+        titulo = origem.info.titulo
+        sufixo = ' (cópia)'
+        titulo = titulo[:TAMANHO_MAXIMO_NOME - len(sufixo)].rstrip() + sufixo
+        with self._banco() as banco:
+            linhas = [dict(li) for li in banco.execute(
+                'SELECT * FROM arquivos WHERE projeto_id = ? AND excluido_em IS NULL ORDER BY criado_em',
+                (id_projeto,))]
+        novos = {li['id']: uuid.uuid4().hex for li in linhas}
+        id_copia, agora = uuid.uuid4().hex, _agora()
+        pasta_origem, pasta_copia = self._pasta_projeto(id_projeto), self._pasta_projeto(id_copia)
+        # Primeiro os dados, depois o banco (como em Projeto.adicionar): se
+        # algo falhar no meio, sobra no máximo uma pasta sem dono.
+        try:
+            os.makedirs(pasta_copia)
+            for li in linhas:
+                if not os.path.isdir(os.path.join(pasta_origem, li['id'])):
+                    raise ErroDeProjeto(f"Não foi possível copiar '{li['nome']}': os dados dele não estão no disco.")
+                with self._trava(li['id']):
+                    shutil.copytree(os.path.join(pasta_origem, li['id']), os.path.join(pasta_copia, novos[li['id']]))
+            abertos, ativo = origem.ler_sessao()
+            abertos = [novos[i] for i in abertos if i in novos]
+            if abertos or ativo in novos:
+                persistencia.gravar_com_seguranca(
+                    os.path.join(pasta_copia, NOME_SESSAO),
+                    json.dumps({'abertos': abertos, 'ativo': novos.get(ativo)}).encode('utf-8'))
+            with self._banco() as banco:
+                banco.execute('BEGIN IMMEDIATE')
+                banco.execute('INSERT INTO projetos (id, dono, titulo, criado_em, modificado_em) VALUES (?, ?, ?, ?, ?)',
+                              (id_copia, dono, titulo, agora, agora))
+                for li in linhas:
+                    pai = novos.get(li['pai_id'])
+                    banco.execute(
+                        'INSERT INTO arquivos (id, projeto_id, nome, tipo, nome_original, criado_em, modificado_em, '
+                        'pai_id, canal_vinculo, pendente) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        (novos[li['id']], id_copia, li['nome'], li['tipo'], li['nome_original'], li['criado_em'],
+                         li['modificado_em'], pai, li['canal_vinculo'] if pai else None,
+                         li['pendente'] if pai else 0))
+        except BaseException:
+            shutil.rmtree(pasta_copia, ignore_errors=True)
+            raise
+        return Projeto(self, id_copia)
+
     def restaurar_projeto(self, dono: str, id_projeto: str) -> 'Projeto':
         with self._banco() as banco:
             mudou = banco.execute(

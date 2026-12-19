@@ -2,7 +2,7 @@ from dash import dcc, html
 
 from src.core.arquivo import ORIGEM_ANALISE, ORIGEM_EIXO, ORIGEM_INDICE
 from src.gui.analises import linhas_analises_no_y
-from src.gui.components import icone_colorido
+from src.gui.components import icone_colorido, icone_lapis, icone_lixeira
 from src.gui.erros import botoes_erro
 from src.core.plotting.plotter import (
     PALETA_CORES, cor_padrao_da_curva, curvas_editaveis, rotulo_da_curva,
@@ -176,14 +176,14 @@ def _linha_canal_lateral(arquivo, aba_ativa, coluna, id_type_rotulo, titulo_rotu
             campo_rotulo,
             *botoes_erro(arquivo, aba_ativa, coluna),
             html.Button(
-                '✏️',
+                icone_lapis(),
                 id={'type': 'botao-editar-canal', 'arquivo': aba_ativa, 'coluna': coluna},
                 className="canal-editar-btn",
                 title=f"Renomear canal '{rotulo}'",
                 n_clicks=0,
             ),
             *([] if indice or eixo_comum or x_do_arquivo else [html.Button(
-                '🗑',
+                icone_lixeira(),
                 id={'type': 'botao-excluir-canal', 'arquivo': aba_ativa, 'coluna': coluna},
                 className="canal-lixeira-btn",
                 title=f"Excluir canal '{rotulo}'",

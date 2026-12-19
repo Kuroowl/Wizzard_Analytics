@@ -154,7 +154,7 @@
 
 .projetos-lista th:nth-child(2) { width: 90px; }
 .projetos-lista th:nth-child(3) { width: 180px; }
-.projetos-lista th:nth-child(4) { width: 140px; }
+.projetos-lista th:nth-child(4) { width: 170px; }   /* 4 botões de 30 px */
 .projetos-baixar { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; vertical-align: middle; }
 .projetos-lista td { height: 44px; padding: 0 14px; border-top: 1px solid var(--cor-borda); }
 .projetos-lista tbody tr:hover { background: var(--cor-accent-suave); }
@@ -185,7 +185,7 @@
   width: 30px;
   height: 30px;
   padding: 0;
-  border: none;
+  border: 1px solid transparent;   /* a borda do destaque não empurra nada */
   border-radius: 6px;
   background: transparent;
   font-size: 14px;
@@ -193,8 +193,15 @@
   cursor: pointer;
 }
 
-.projetos-acao:hover, .projetos-acao:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.06); }
+/* Destaque igual ao da barra de ferramentas do editor (.toolbar-botao:hover):
+   fundo verde translúcido, borda e ícone na cor de destaque. */
+.projetos-acao:hover, .projetos-acao:focus-visible {
+  opacity: 1;
+  background: rgba(47, 165, 160, 0.18);
+  border-color: var(--cor-accent);
+}
 .projetos-acao .toolbar-icone { background-color: var(--cor-texto-escuro); }
+.projetos-acao:hover .toolbar-icone, .projetos-acao:focus-visible .toolbar-icone { background-color: var(--cor-accent); }
 
 .projetos-vazio { padding: 48px 16px; text-align: center; font-size: 13px; color: var(--cor-texto-mudo); }
 
