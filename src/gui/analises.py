@@ -9,7 +9,7 @@ nome põe no Y (ou tira, na caixa Y:), lápis renomeia, lixeira exclui.
 """
 from dash import dcc, html
 
-from src.gui.components import icone_lapis, icone_lixeira
+from src.gui.components import icone_lapis, icone_lixeira, marca_amostragem
 
 from src.core.operations.amostragem import rotulo_operacao
 from src.gui.erros import botoes_erro
@@ -54,7 +54,7 @@ def linha_analise(arquivo, aba_ativa, nome, id_type_rotulo, dica_clique, em_edic
         )
     else:
         rotulo = html.Button(
-            [html.Span('◆', className='canal-analise-marcador'), canal.rotulo,
+            [marca_amostragem('canal-analise-marcador'), canal.rotulo,
              html.Span(' ⚠', className='canal-analise-alerta') if arquivo.canal_derivado_desatualizado(nome) else None],
             id={'type': id_type_rotulo, 'arquivo': aba_ativa, 'canal': nome},
             className='canal-rotulo canal-rotulo-btn', title=f'{dica_clique}\n{dica}', n_clicks=0,

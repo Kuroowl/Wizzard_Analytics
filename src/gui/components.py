@@ -20,6 +20,22 @@ ICONE_VER = 'system_icon/see-icon.svg'
 ICONE_ESCONDER = 'system_icon/closed-eye-icon.svg'
 
 
+# Marcas antes do nome de um canal que não veio do arquivo original:
+# calculadora (Nova Análise) e Nova Amostragem. A cor vem da classe do
+# lugar (roxo para cálculo, verde para amostragem).
+ICONE_CALCULO = 'system_icon/calc-icon.svg'
+ICONE_AMOSTRAGEM = 'system_icon/stocks-icon.svg'
+TAMANHO_MARCA = 12
+
+
+def marca_calculo(classe, tamanho=TAMANHO_MARCA):
+    return html.Span(icone(ICONE_CALCULO, tamanho=tamanho), className=classe + ' marca-icone')
+
+
+def marca_amostragem(classe, tamanho=TAMANHO_MARCA, **props):
+    return html.Span(icone(ICONE_AMOSTRAGEM, tamanho=tamanho), className=classe + ' marca-icone', **props)
+
+
 def icone_lapis():
     return icone(ICONE_LAPIS, tamanho=TAMANHO_ICONE_LISTA)
 

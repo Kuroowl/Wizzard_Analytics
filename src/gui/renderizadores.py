@@ -2,7 +2,7 @@ from dash import dcc, html
 
 from src.core.arquivo import ORIGEM_ANALISE, ORIGEM_EIXO, ORIGEM_INDICE
 from src.gui.analises import linhas_analises_no_y
-from src.gui.components import icone_colorido, icone_lapis, icone_lixeira
+from src.gui.components import icone_colorido, icone_lapis, icone_lixeira, marca_amostragem, marca_calculo
 from src.gui.erros import botoes_erro
 from src.core.plotting.plotter import (
     PALETA_CORES, cor_padrao_da_curva, curvas_editaveis, rotulo_da_curva,
@@ -130,7 +130,7 @@ def _linha_canal_lateral(arquivo, aba_ativa, coluna, id_type_rotulo, titulo_rotu
             maxLength=80,
         )
     else:
-        # Botão clicável — 'ƒ' na frente do rótulo pra canais
+        # Botão clicável — o ícone da calculadora na frente do rótulo pra canais
         # calculados, junto com a borda esquerda colorida (ver
         # '.coluna-item.calculado' em file_menu.css), é a segunda
         # metade do sinal visual "isto foi gerado, não é um dado
@@ -139,10 +139,10 @@ def _linha_canal_lateral(arquivo, aba_ativa, coluna, id_type_rotulo, titulo_rotu
         if canal is not None and canal.origem == ORIGEM_ANALISE:
             # Arquivo fundido: análise importada (par x', y' de outro arquivo);
             # ou o arquivo criado pelo Add to file.
-            conteudo_botao = [html.Span('◆', className='canal-analise-marcador'), rotulo]
+            conteudo_botao = [marca_amostragem('canal-analise-marcador'), rotulo]
             titulo = f"Análise{' (' + canal.formula + ')' if canal.formula else ''}. {titulo_rotulo}"
         elif calculado:
-            conteudo_botao = [html.Span('ƒ', className='canal-calculado-marcador'), rotulo]
+            conteudo_botao = [marca_calculo('canal-calculado-marcador'), rotulo]
             titulo = f"Calculado: {arquivo.canais[coluna].formula or ''}"
         elif x_do_arquivo:
             conteudo_botao = [html.Span('x', className='canal-indice-marcador'), rotulo]

@@ -597,3 +597,12 @@
    do botão, então o hover verde (lápis) e vermelho (lixeira) continuam. */
 .canal-editar-btn .toolbar-icone,
 .canal-lixeira-btn .toolbar-icone { background-color: currentColor; }
+
+/* Marcas em SVG antes do nome do canal (marca_calculo / marca_amostragem em
+   components.py): calc-icon para o que veio da calculadora, stocks-icon
+   para o que veio da Nova Amostragem. Pintam com a cor da classe do lugar
+   (roxo = cálculo, verde = amostragem). */
+.marca-icone { display: inline-flex; align-items: center; vertical-align: -2px; font-style: normal; }
+.marca-icone .toolbar-icone { background-color: currentColor; }
+.fundir-item-marcador.fundir-item-calculo { color: var(--cor-accent-divisao); }
+.amostragem-no-canal.marca-icone { margin-left: 4px; vertical-align: -1px; }

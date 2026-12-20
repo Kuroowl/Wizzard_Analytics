@@ -20,6 +20,7 @@ As regras (nomes finais, o que pode e o que não pode) são do core
 from dash import dcc, html
 
 from src.core.arquivo import ORIGEM_ANALISE
+from src.gui.components import marca_amostragem, marca_calculo
 import math
 
 from src.core.fusao import EscolhaFusao, Sincronia, planejar_fusao
@@ -181,11 +182,11 @@ def situacao(estado, selecao, nome, rotulo_eixo, sinc_painel=None):
 def _item(arquivo, nome_arquivo, tipo, nome, rotulo, destacado, desligado=False, dica=''):
     marcador = None
     if tipo == 'analise':
-        marcador = html.Span('◆', className='fundir-item-marcador')
+        marcador = marca_amostragem('fundir-item-marcador')
     elif arquivo.canais.get(nome) and arquivo.canais[nome].origem == 'calculado':
-        marcador = html.Span('ƒ', className='fundir-item-marcador')
+        marcador = marca_calculo('fundir-item-marcador fundir-item-calculo')
     elif arquivo.canais.get(nome) and arquivo.canais[nome].origem == ORIGEM_ANALISE:
-        marcador = html.Span('◆', className='fundir-item-marcador')
+        marcador = marca_amostragem('fundir-item-marcador')
     classes = 'fundir-item' + (' destacado' if destacado else '') + (' desligado' if desligado else '')
     return html.Button(
         [marcador, html.Span(rotulo, className='fundir-item-rotulo')],
@@ -252,7 +253,7 @@ def renderizar_previa_fundir(estado, selecao, nome, rotulo_eixo, sinc_painel=Non
             corpo.append(html.Div(arquivo, className='fundir-secao-titulo'))
             corpo.append(html.Div(className='fundir-lista', children=[
                 html.Button(
-                    [html.Span('◆', className='fundir-item-marcador') if item.ref[0] == 'analise' else None,
+                    [marca_amostragem('fundir-item-marcador') if item.ref[0] == 'analise' else None,
                      html.Span(item.rotulo, className='fundir-item-rotulo')],
                     id={'type': 'fundir-previa-item', 'arquivo': item.arquivo, 'tipo': item.ref[0],
                         'nome': item.ref[1]},

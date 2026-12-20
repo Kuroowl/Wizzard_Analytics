@@ -41,7 +41,7 @@ from dash import dcc, get_asset_url, html
 
 from src.core.operations.amostragem import OPERACOES, parametros_iniciais, rotulo_operacao
 from src.core.plotting.plotter import cor_da_coluna
-from src.gui.components import ICONE_ESCONDER, ICONE_VER, icone, icone_lapis, icone_lixeira
+from src.gui.components import ICONE_ESCONDER, ICONE_VER, icone, icone_lapis, icone_lixeira, marca_amostragem
 
 
 # Botões da barra, na ordem. 'model_fit' ainda não existe no core: aparece
@@ -275,7 +275,7 @@ def _linha_no(arquivo, no, eixo_x, nivel, contexto, segmentos=None):
             children=[
                 html.Span('└', className='amostragem-no-ramo'),
                 html.Span(no.nome, className='amostragem-no-nome'),
-                html.Span('◆', className='amostragem-no-canal', title=f"Virou canal: '{canal.rotulo}'")
+                marca_amostragem('amostragem-no-canal', tamanho=11, title=f"Virou canal: '{canal.rotulo}'")
                 if canal else None,
                 html.Span('⚠', className='amostragem-no-alerta') if desatualizado else None,
                 # Guia pontilhada até o braço (só nas linhas ligadas a um).
