@@ -478,6 +478,9 @@
   border-color: rgba(47, 165, 160, 0.45);
 }
 
+/* A letra é um SVG (sigma-icon / ep-icon): pinta com a cor do botão */
+.canal-erro-btn .toolbar-icone { background-color: currentColor; }
+
 /* Enquanto a linha está em edição ('.editando', ver
    renderizar_colunas_da_aba_ativa em renderizadores.py), o lápis fica
    REVELADO mesmo sem o mouse em cima — sem isso, ele só aparecia no

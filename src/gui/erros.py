@@ -9,9 +9,15 @@ O clique é tratado em alternar_erro_lateral (src/callbacks/analises.py).
 """
 from dash import html
 
+from src.gui.components import icone
+
 from src.core.derivados import ERRO_PADRAO, ERRO_SIGMA
 
-TEXTO = {ERRO_SIGMA: 'σ', ERRO_PADRAO: 'EP'}
+TEXTO = {ERRO_SIGMA: 'Desvio padrão (σ)', ERRO_PADRAO: 'Erro padrão (Σ)'}
+# Ícones dos botões (system_icon): σ (desvio padrão) e Σ (erro padrão) em SVG.
+# A cor segue a do botão (apagado / verde quando ligado).
+ICONE = {ERRO_SIGMA: 'system_icon/sigma-icon.svg', ERRO_PADRAO: 'system_icon/sigma-maiusculo-icon.svg'}
+TAMANHO_ICONE = 14
 DICA = {
     ERRO_SIGMA: 'Desvio padrão (σ): a dispersão dos valores que entraram em cada ponto. '
                 'Desenhado como uma faixa ± σ em volta da curva.',
@@ -27,9 +33,9 @@ def botoes_erro(arquivo, aba_ativa, nome):
         ligado = arquivo.erro_visivel(nome, tipo)
         estado = 'ligado — clique para esconder' if ligado else 'desligado — clique para mostrar'
         botoes.append(html.Button(
-            TEXTO[tipo],
+            icone(ICONE[tipo], tamanho=TAMANHO_ICONE),
             id={'type': 'botao-erro', 'arquivo': aba_ativa, 'canal': nome, 'erro': tipo},
             className='canal-erro-btn' + (' ligado' if ligado else ''),
-            title=f'{DICA[tipo]}\n({estado})', n_clicks=0,
+            title=f'{DICA[tipo]}\n({estado})', n_clicks=0, **{'aria-label': TEXTO[tipo]},
         ))
     return botoes
