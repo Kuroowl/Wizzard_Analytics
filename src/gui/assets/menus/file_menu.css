@@ -312,7 +312,19 @@
    da paleta. */
 .coluna-item.calculado {
   border-left: 3px solid var(--cor-accent-divisao);
+  border-right: 3px solid var(--cor-accent-divisao);   /* simétrico: a marca dos dois lados */
   padding-left: 5px; /* 8px do padding normal - 3px da borda, pra não empurrar o conteúdo */
+  padding-right: 5px;
+}
+
+/* Análise da Nova Amostragem (Análises do arquivo; canal de análise no
+   arquivo do Add to file ou num fundido): a mesma marca dos dois lados,
+   em verde claro, junto com o ícone stocks-icon. */
+.coluna-item.analise {
+  border-left: 3px solid var(--cor-accent-claro, #8FD0CC);
+  border-right: 3px solid var(--cor-accent-claro, #8FD0CC);
+  padding-left: 5px;
+  padding-right: 5px;
 }
 
 .canal-calculado-marcador {

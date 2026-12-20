@@ -109,7 +109,8 @@ def _linha_canal_lateral(arquivo, aba_ativa, coluna, id_type_rotulo, titulo_rotu
     classe_canal = ('coluna-item'
                      + (' editando' if em_edicao else '')
                      + (' calculado' if calculado else '')
-                     + (' indice' if indice else ''))
+                     + (' indice' if indice else '')
+                     + (' analise' if origem_canal == ORIGEM_ANALISE else ''))
 
     if em_edicao:
         # Input no lugar do botão de rótulo — 'autoFocus' já abre
