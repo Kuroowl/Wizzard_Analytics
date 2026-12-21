@@ -129,6 +129,16 @@ def registrar_callbacks_canais(app, estado):
                 arquivo.figura = fig
                 area_grafico = renderizar_grafico_com_fechar(fig)
 
+        elif tipo == 'linha-canal' and not tinha_grafico:
+            # Sem gráfico aberto, a caixa 'Variáveis do gráfico' não aparece:
+            # o clique mandava o canal para X/Y "invisível" e ele sumia da
+            # lista. Agora os nomes só são escolhidos depois de escolher um
+            # tipo de gráfico (que já abre o gráfico com o X e o Y vazio).
+            feedback = Feedback.instrucao(
+                'Escolha primeiro um tipo de gráfico na área central; '
+                'depois clique nos dados para montar o X e o Y.')
+            return (no_update, no_update, feedback, no_update, no_update, no_update, no_update, no_update)
+
         elif tipo == 'linha-canal':
             rotulo = arquivo.rotulo(coluna)
             if arquivo.eixo_x_manual is None:

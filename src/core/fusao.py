@@ -64,6 +64,24 @@ def nome_curto(nome_arquivo: str) -> str:
     return os.path.splitext(nome_arquivo)[0] or nome_arquivo
 
 
+def _fontes(escolhas: list) -> list:
+    """
+    O nome que vai entre parênteses quando um rótulo repete, um por escolha.
+    Em geral é o nome curto do arquivo ('ensaio1'). Um arquivo criado pelo
+    Add to file já se chama '<análise> (<ensaio>)'; repetir isso dava
+    'Média móvel (Média móvel (ensaioA))', cortado na lista e igual nas duas
+    linhas. Para ele, usa o ensaio de onde a análise saiu ('ensaioA'), desde
+    que esse nome não seja o de outra escolha (senão os dois ficariam iguais).
+    """
+    curtos = [nome_curto(e.arquivo.nome) for e in escolhas]
+    preferidos = []
+    for escolha, curto in zip(escolhas, curtos):
+        mae = (escolha.arquivo.info or {}).get('analise_de')
+        preferidos.append(nome_curto(mae) if mae else curto)
+    return [pref if preferidos.count(pref) == 1 and (pref == curto or pref not in curtos) else curto
+            for pref, curto in zip(preferidos, curtos)]
+
+
 # ============================================================================
 # Validação de cada escolha
 # ============================================================================
@@ -239,9 +257,8 @@ def planejar_fusao(escolhas: list) -> PlanoFusao:
         itens.append(_Item(**kw))
         return len(itens) - 1
 
-    for escolha in escolhas:
+    for escolha, fonte in zip(escolhas, _fontes(escolhas)):
         arq = escolha.arquivo
-        fonte = nome_curto(arq.nome)
         eixo_x = _x_da_escolha(escolha)
         colunas = _colunas_da_escolha(escolha, eixo_x)
         rotulo_x = arq.rotulo(eixo_x)

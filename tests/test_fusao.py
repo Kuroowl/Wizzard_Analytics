@@ -458,3 +458,33 @@ class TestXDoArquivoEditavel(unittest.TestCase):
         self.assertEqual(d.rotulo(x_b), 'tempo de b')
         d.excluir_canal(x_b)                                         # protegido: não sai
         self.assertFalse(d.canais[x_b].excluido)
+
+
+class TestNomesDeArquivosDoAddToFile(unittest.TestCase):
+    """Fundir os arquivos criados pelo Add to file: o sufixo é o ensaio de origem."""
+
+    def setUp(self):
+        from src.core.analise_arquivo import arquivo_da_analise
+        self.a, self.b = ensaio('ensaioA.csv', 40), ensaio('ensaioB.csv', 60)
+        self.fa = arquivo_da_analise(self.a, com_media_movel(self.a).nome)
+        self.fb = arquivo_da_analise(self.b, com_media_movel(self.b).nome)
+
+    def rotulos(self, d):
+        return sorted(c.rotulo for c in d.canais.values() if c.origem in (ORIGEM_ANALISE, ORIGEM_EIXO))
+
+    def test_sufixo_vira_o_ensaio_de_origem(self):
+        self.assertIn('(ensaioA)', self.fa.nome)          # o nome do arquivo já leva o ensaio
+        d = fundir('D', [EscolhaFusao(self.fa, colunas=list(self.fa.blocos[0].colunas)[1:2]),
+                         EscolhaFusao(self.fb, colunas=list(self.fb.blocos[0].colunas)[1:2])])
+        rotulos = self.rotulos(d)
+        self.assertTrue(all(r.count('(') == 1 for r in rotulos), rotulos)   # nada de '(... (ensaioA))'
+        self.assertTrue(any(r.endswith('(ensaioA)') for r in rotulos))
+        self.assertTrue(any(r.endswith('(ensaioB)') for r in rotulos))
+
+    def test_com_o_proprio_ensaio_junto_mantem_o_nome_inteiro(self):
+        # ensaioA e o arquivo da média dele na mesma fusão: '(ensaioA)' ficaria
+        # igual nos dois, então o arquivo da média mantém o nome completo.
+        d = fundir('D', [EscolhaFusao(self.a, colunas=['temp']),
+                         EscolhaFusao(self.fa, colunas=list(self.fa.blocos[0].colunas)[1:2])])
+        rotulos = [c.rotulo for c in d.canais.values() if c.origem == ORIGEM_EIXO]
+        self.assertEqual(len(set(rotulos)), len(rotulos), rotulos)

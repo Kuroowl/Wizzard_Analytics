@@ -621,3 +621,17 @@
 .marca-icone .toolbar-icone { background-color: currentColor; }
 .fundir-item-marcador.fundir-item-calculo { color: var(--cor-accent-divisao); }
 .amostragem-no-canal.marca-icone { margin-left: 4px; vertical-align: -1px; }
+
+/* Caixas X: e Y: — o nome inteiro, quebrando em mais de uma linha se
+   precisar. Cortado com '…', duas curvas com o mesmo começo ('Média móvel
+   sinal (ensaioA)' e '(ensaioB)') ficavam iguais e a origem sumia. */
+.eixo-caixa .canal-rotulo,
+.eixo-caixa .canal-rotulo-btn,
+.eixo-caixa .canal-rotulo-btn > span:last-child {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.eixo-caixa .coluna-item { height: auto; min-height: 26px; padding-top: 3px; padding-bottom: 3px; }
