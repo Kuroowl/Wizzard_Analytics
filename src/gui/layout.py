@@ -14,6 +14,38 @@ from src.gui.renderizadores import (
 from src.gui.rodape import montar_rodape
 
 
+
+def _item_menu(texto, acao=None, em_breve=None):
+    """
+    Um item de menu da barra do topo. Com 'acao', o clique é tratado no
+    navegador (scripts_js.py: data-acao). Com 'em_breve', fica desabilitado
+    e a dica conta o que vai ser.
+    """
+    props = {'data-acao': acao} if acao else {}
+    return html.Button(texto, className='menubar-opcao', disabled=bool(em_breve),
+                       title=f'Em breve: {em_breve}' if em_breve else None, n_clicks=0, **props)
+
+
+def _menu_arquivo():
+    """
+    Menu Arquivo. Abre e fecha só no navegador (scripts_js.py). 'Carregar
+    arquivo' e 'Baixar' acionam os botões da barra de ferramentas
+    (upload-arquivo e exportar-dados), então fazem exatamente o mesmo,
+    inclusive ficar desabilitado quando o botão está.
+    """
+    return html.Div(className='menubar-menu', children=[
+        html.Button('Arquivo', className='menubar-item', n_clicks=0, **{'aria-haspopup': 'true'}),
+        html.Div(className='menubar-lista', role='menu', children=[
+            _item_menu('Novo arquivo em branco', em_breve='criar um arquivo e montar os dados à mão'),
+            _item_menu('Nova pasta', em_breve='pastas dentro do projeto'),
+            html.Div(className='menubar-separador'),
+            _item_menu('Carregar arquivo', acao='carregar'),
+            _item_menu('Baixar', acao='baixar'),
+            html.Div(className='menubar-separador'),
+            _item_menu('Configurações', em_breve='configurações do Wizard'),
+        ]),
+    ])
+
 def montar_layout(estado):
     """
     Monta a árvore de componentes do app. Os estados iniciais de habilitação
@@ -158,7 +190,7 @@ def montar_layout(estado):
             html.A([icone_colorido(LOGO_SVG, tamanho=TAMANHO_LOGO), icone(ICONE_CASA, tamanho=TAMANHO_LOGO)],
                    href='/', className='menubar-projetos', title='Voltar para a lista de projetos',
                    **{'aria-label': 'Voltar para a lista de projetos'}),
-            html.Span('Arquivo', className='menubar-item'),
+            _menu_arquivo(),
             html.Span('Editar', className='menubar-item'),
             html.Span('Ajuda', className='menubar-item'),
             html.Span(estado.projeto.info.titulo if estado.projeto else '', className='menubar-projeto'),

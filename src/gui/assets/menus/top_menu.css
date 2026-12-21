@@ -20,3 +20,58 @@
 .menubar-item:hover { 
   opacity: 1; 
 }
+/* --- Menus da barra do topo (Arquivo; Editar e Ajuda virão) ---
+   Abrem e fecham no navegador (scripts_js.py). Lista escura, no tom da
+   barra de ferramentas; destaque verde como nos outros botões. */
+.menubar-menu { position: relative; display: flex; align-items: center; }
+
+button.menubar-item {
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.menubar-menu.aberto > .menubar-item { opacity: 1; background: rgba(255, 255, 255, 0.10); }
+
+.menubar-lista {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 1000;
+  min-width: 230px;
+  padding: 5px;
+  flex-direction: column;
+  background: var(--cor-superficie-escura-2);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.menubar-menu.aberto .menubar-lista { display: flex; }
+
+.menubar-opcao {
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cor-texto-claro);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+.menubar-opcao:hover:not(:disabled), .menubar-opcao:focus-visible {
+  background: rgba(47, 165, 160, 0.18);
+  color: #FFFFFF;
+  outline: none;
+}
+
+.menubar-opcao:disabled { opacity: 0.38; cursor: default; }
+
+.menubar-separador { height: 1px; margin: 4px 6px; background: rgba(255, 255, 255, 0.10); }

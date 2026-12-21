@@ -92,6 +92,54 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     window.addEventListener('wizzard-arvore', alinharRodape);
 
+    // Menus da barra do topo ('.menubar-menu', layout.py). Clicar no nome
+    // abre/fecha; com um menu aberto, passar o mouse em outro nome troca
+    // (como num programa de desktop); clicar fora ou Esc fecha.
+    // Itens com data-acao acionam o botão equivalente da barra de
+    // ferramentas, então fazem o mesmo que ele (e seguem o disabled dele).
+    var ACOES_MENU = {
+        carregar: function () { return document.querySelector('#upload-arquivo input[type=file]'); },
+        baixar: function () { return document.getElementById('exportar-dados'); }
+    };
+    function fecharMenus(exceto) {
+        document.querySelectorAll('.menubar-menu.aberto').forEach(function (m) {
+            if (m !== exceto) m.classList.remove('aberto');
+        });
+    }
+    function abrirMenu(menu) {
+        fecharMenus(menu);
+        menu.querySelectorAll('.menubar-opcao[data-acao]').forEach(function (opcao) {
+            var alvo = ACOES_MENU[opcao.dataset.acao] && ACOES_MENU[opcao.dataset.acao]();
+            opcao.disabled = !alvo || alvo.disabled;
+        });
+        menu.classList.add('aberto');
+    }
+    document.addEventListener('click', function (e) {
+        var nome = e.target.closest && e.target.closest('.menubar-menu > .menubar-item');
+        if (nome) {
+            var menu = nome.parentElement;
+            if (menu.classList.contains('aberto')) menu.classList.remove('aberto'); else abrirMenu(menu);
+            return;
+        }
+        var opcao = e.target.closest && e.target.closest('.menubar-opcao');
+        if (opcao) {
+            if (opcao.disabled) return;
+            var pegar = ACOES_MENU[opcao.dataset.acao];
+            var alvo = pegar && pegar();
+            fecharMenus();
+            if (alvo && !alvo.disabled) alvo.click();
+            return;
+        }
+        if (!(e.target.closest && e.target.closest('.menubar-lista'))) fecharMenus();
+    });
+    document.addEventListener('mouseover', function (e) {
+        var nome = e.target.closest && e.target.closest('.menubar-menu > .menubar-item');
+        if (nome && document.querySelector('.menubar-menu.aberto') && !nome.parentElement.classList.contains('aberto')) {
+            abrirMenu(nome.parentElement);
+        }
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fecharMenus(); });
+
     // Divisória da árvore de arquivos ('#arvore-divisor', arvore_arquivos.py):
     // com a árvore aberta, arrastar em qualquer ponto dela (menos no botão
     // do meio) muda a largura da árvore. A largura fica guardada no
