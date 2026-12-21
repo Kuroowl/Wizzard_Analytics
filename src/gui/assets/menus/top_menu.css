@@ -75,3 +75,7 @@ button.menubar-item {
 .menubar-opcao:disabled { opacity: 0.38; cursor: default; }
 
 .menubar-separador { height: 1px; margin: 4px 6px; background: rgba(255, 255, 255, 0.10); }
+
+/* Atalho de teclado à direita do item (Ctrl+Z ...) */
+.menubar-opcao:has(.menubar-atalho) { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+.menubar-atalho { color: #8B98A8; font-size: 12px; }

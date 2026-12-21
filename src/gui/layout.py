@@ -15,15 +15,36 @@ from src.gui.rodape import montar_rodape
 
 
 
-def _item_menu(texto, acao=None, em_breve=None):
+def _item_menu(texto, acao=None, em_breve=None, id=None, atalho=None, apagado=False):
     """
     Um item de menu da barra do topo. Com 'acao', o clique é tratado no
     navegador (scripts_js.py: data-acao). Com 'em_breve', fica desabilitado
     e a dica conta o que vai ser.
     """
     props = {'data-acao': acao} if acao else {}
-    return html.Button(texto, className='menubar-opcao', disabled=bool(em_breve),
+    if id:
+        props['id'] = id
+    conteudo = [html.Span(texto), html.Span(atalho, className='menubar-atalho')] if atalho else texto
+    return html.Button(conteudo, className='menubar-opcao', disabled=bool(em_breve) or apagado,
                        title=f'Em breve: {em_breve}' if em_breve else None, n_clicks=0, **props)
+
+
+def _menu_editar():
+    """
+    Menu Editar. Desfazer/Refazer valem para o arquivo da aba ativa
+    (EstadoApp.desfazer/refazer); o clique vai para gerenciar_abas, que
+    redesenha a aba como numa troca de aba. Ctrl+Z / Ctrl+Y (e Ctrl+Shift+Z)
+    clicam nestes botões (scripts_js.py), fora dos campos de texto.
+    """
+    return html.Div(className='menubar-menu', children=[
+        html.Button('Editar', className='menubar-item', n_clicks=0, **{'aria-haspopup': 'true'}),
+        html.Div(className='menubar-lista', role='menu', children=[
+            # Começam apagados; cada resposta do servidor diz se há passo
+            # (cabeçalho X-Desfazer, sessoes.py) e o navegador acende.
+            _item_menu('Desfazer', id='menu-desfazer', atalho='Ctrl+Z', apagado=True),
+            _item_menu('Refazer', id='menu-refazer', atalho='Ctrl+Y', apagado=True),
+        ]),
+    ])
 
 
 def _menu_arquivo():
@@ -191,7 +212,7 @@ def montar_layout(estado):
                    href='/', className='menubar-projetos', title='Voltar para a lista de projetos',
                    **{'aria-label': 'Voltar para a lista de projetos'}),
             _menu_arquivo(),
-            html.Span('Editar', className='menubar-item'),
+            _menu_editar(),
             html.Span('Ajuda', className='menubar-item'),
             html.Span(estado.projeto.info.titulo if estado.projeto else '', className='menubar-projeto'),
             # Escrito pelo navegador a cada resposta (cabeçalho X-Salvo, ver

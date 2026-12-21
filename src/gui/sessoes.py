@@ -34,6 +34,9 @@ CABECALHO_PROJETO = 'X-Projeto'
 CABECALHO_SALVO = 'X-Salvo'
 # A árvore de arquivos mudou por conta própria (ex.: ⚠ de um vinculado): a página a redesenha.
 CABECALHO_ARVORE = 'X-Arvore'
+# Passos do Desfazer/Refazer da aba ativa ('desfazer,refazer'): o navegador
+# apaga ou acende os itens do menu Editar.
+CABECALHO_DESFAZER = 'X-Desfazer'
 CAMINHO_PROJETO = '/projeto/'
 
 # Projeto sem uso sai da memória (está salvo) e volta quando alguém mexe nele.
@@ -169,6 +172,8 @@ class Sessoes:
             if estado.arvore_mudou:
                 estado.arvore_mudou = False
                 resposta.headers[CABECALHO_ARVORE] = 'mudou'
+            resposta.headers[CABECALHO_DESFAZER] = (
+                f'{estado.pode_desfazer(estado.aba_ativa)},{estado.pode_refazer(estado.aba_ativa)}')
         except NaoEncontrado:
             pass
         except Exception:

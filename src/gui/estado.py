@@ -1,14 +1,21 @@
 import logging
 import os
 import threading
+import time
 
 from src.core.analise_arquivo import arquivo_da_analise, codigo_da_serie, sincronizar
 from src.core.arquivo import Arquivo
+from src.core import persistencia
 from src.core.persistencia import ErroAoAbrir, Memoria
 from src.core.plotting.plotter import construir_figura_serie_temporal
 from src.core.projeto import ErroDeProjeto, NaoEncontrado
 
 log = logging.getLogger(__name__)
+
+# Desfazer/Refazer: passos guardados por arquivo, e o intervalo em que
+# várias gravações seguidas contam como um passo só (uma ação = um passo).
+PASSOS_DESFAZER = 5
+JANELA_PASSO = 1.0
 
 
 class EstadoApp:
@@ -43,6 +50,7 @@ class EstadoApp:
         self._sessao_salva = None
         self._sincronizados = {}       # id do arquivo filho -> (código, nome) da última sincronia
         self._codigos = {}             # id(Serie) -> (Serie, código): não recalcular a cada pedido
+        self._historicos = {}          # id do arquivo -> _Historico (Desfazer/Refazer)
         self.arvore_mudou = False      # a árvore de arquivos mudou sem a pessoa pedir (ver sessoes.py)
         self._trava = threading.Lock()
         self.canais_selecionados = set()
@@ -288,6 +296,53 @@ class EstadoApp:
                 self._sessao_salva = sessao
             return mudou
 
+    # --- Desfazer / Refazer (por arquivo, só o da aba) ----------------------
+
+    def pode_desfazer(self, nome_aba) -> int:
+        historico = self._historicos.get(self._ids.get(nome_aba))
+        return len(historico.desfazer) if historico else 0
+
+    def pode_refazer(self, nome_aba) -> int:
+        historico = self._historicos.get(self._ids.get(nome_aba))
+        return len(historico.refazer) if historico else 0
+
+    def desfazer(self, nome_aba) -> bool:
+        """Volta o arquivo da aba um passo. False se não há o que desfazer."""
+        return self._voltar_para(nome_aba, refazer=False)
+
+    def refazer(self, nome_aba) -> bool:
+        """Avança de novo um passo desfeito. False se não há o que refazer."""
+        return self._voltar_para(nome_aba, refazer=True)
+
+    def _voltar_para(self, nome_aba, refazer) -> bool:
+        id_arquivo = self._ids.get(nome_aba)
+        historico = self._historicos.get(id_arquivo)
+        if historico is None:
+            return False
+        with self._trava:
+            # O que ainda não foi gravado (a ação em curso) entra antes como passo.
+            self._salvar_arquivo(id_arquivo, self.arquivos[nome_aba])
+            foto = historico.avancar() if refazer else historico.voltar()
+            if foto is None:
+                return False
+            try:
+                arquivo = self.projeto.restaurar_estado(id_arquivo, foto)
+            except Exception:
+                historico.desfazer_movimento(refazer)
+                raise
+            arquivo.nome = nome_aba          # renomear (pela árvore) não é desfeito
+            self.arquivos[nome_aba] = arquivo
+            self._memorias[id_arquivo] = memoria = Memoria()
+        if arquivo.reabrir_grafico:
+            arquivo.figura = construir_figura_serie_temporal(self, nome_aba)
+            arquivo.reabrir_grafico = False
+        # Reaberto, o arquivo pode sair gravado com uma diferença mínima
+        # (o nome, o gráfico redesenhado): grava já, sem contar como passo,
+        # senão o próximo salvar apagaria o Refazer.
+        self.projeto.salvar(id_arquivo, arquivo, memoria, manter=historico.tabelas() | persistencia.tabelas_do_estado(foto))
+        historico.atual = self.projeto.ler_estado(id_arquivo)
+        return True
+
     # --- Vínculos (Add to file): mãe <-> filha ----------------------------
 
     def _codigo(self, serie) -> str:
@@ -369,12 +424,77 @@ class EstadoApp:
         if id_arquivo is None:
             return False
         memoria = self._memorias.setdefault(id_arquivo, Memoria())
+        historico = self._historicos.setdefault(id_arquivo, _Historico())
         for tentativa in range(5):
             try:
-                return self.projeto.salvar(id_arquivo, arquivo, memoria)
+                if historico.atual is None:
+                    historico.atual = self.projeto.ler_estado(id_arquivo)
+                mudou = self.projeto.salvar(id_arquivo, arquivo, memoria, manter=historico.tabelas())
+                if mudou:
+                    historico.registrar(self.projeto.ler_estado(id_arquivo))
+                return mudou
             except RuntimeError:
                 # Outro pedido mexeu numa lista do arquivo enquanto ela era
                 # lida. Ele também salva ao terminar: nada se perde.
                 if tentativa == 4:
                     log.warning('%s ocupado: será salvo no próximo pedido.', arquivo.nome)
         return False
+
+
+class _Historico:
+    """
+    Passos do Desfazer/Refazer de um arquivo: fotos (arquivo.json) do jeito
+    que ele foi gravado depois de cada ação. Guarda PASSOS_DESFAZER passos.
+    Gravações em menos de JANELA_PASSO segundos contam como um passo só:
+    uma ação do usuário às vezes vira vários pedidos seguidos.
+    """
+    def __init__(self):
+        self.atual = None          # a foto do que está gravado agora
+        self.desfazer = []         # fotos anteriores, a mais nova no fim
+        self.refazer = []          # fotos desfeitas, a próxima no fim
+        self._ultimo = 0.0
+
+    def registrar(self, nova):
+        agora = time.monotonic()
+        if self.atual is not None and nova != self.atual:
+            if not (self.desfazer and agora - self._ultimo < JANELA_PASSO):
+                self.desfazer.append(self.atual)
+                del self.desfazer[:-PASSOS_DESFAZER]
+            self.refazer.clear()
+        self.atual = nova
+        self._ultimo = agora
+
+    def voltar(self):
+        if not self.desfazer:
+            return None
+        self.refazer.append(self.atual)
+        self.atual = self.desfazer.pop()
+        self._ultimo = 0.0
+        return self.atual
+
+    def avancar(self):
+        if not self.refazer:
+            return None
+        self.desfazer.append(self.atual)
+        self.atual = self.refazer.pop()
+        self._ultimo = 0.0
+        return self.atual
+
+    def desfazer_movimento(self, refazer):
+        """Restaurar falhou: põe as fotos de volta onde estavam."""
+        if refazer:
+            self.refazer.append(self.atual)
+            self.atual = self.desfazer.pop()
+        else:
+            self.desfazer.append(self.atual)
+            self.atual = self.refazer.pop()
+
+    def tabelas(self) -> set:
+        """
+        Tabelas que as fotos guardadas usam: não podem sair da pasta. Inclui
+        a atual, que vira passo antigo justamente na gravação que vem.
+        """
+        codigos = set()
+        for foto in self.desfazer + self.refazer + ([self.atual] if self.atual else []):
+            codigos |= persistencia.tabelas_do_estado(foto)
+        return codigos

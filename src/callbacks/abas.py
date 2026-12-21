@@ -65,13 +65,19 @@ def registrar_callbacks_abas(app, estado):
         Input({'type': 'botao-fechar-aba', 'arquivo': ALL}, 'n_clicks'),
         Input({'type': 'arvore-abrir', 'id': ALL}, 'n_clicks'),
         Input({'type': 'arvore-excluir', 'id': ALL}, 'n_clicks'),
+        Input('menu-desfazer', 'n_clicks'),
+        Input('menu-refazer', 'n_clicks'),
         State('aba-ativa-store', 'data'),
         State('modo-nova-analise-store', 'data'),
         State('arvore-versao-store', 'data'),
         prevent_initial_call=True,
     )
-    def gerenciar_abas(_c_item, _c_fechar, _c_abrir, _c_excluir, aba_ativa, modo_calculadora_ativo, versao):
-        gatilho_id = processar_cliques_padrao(ctx.inputs_list)
+    def gerenciar_abas(_c_item, _c_fechar, _c_abrir, _c_excluir, _c_desfazer, _c_refazer,
+                       aba_ativa, modo_calculadora_ativo, versao):
+        if ctx.triggered_id in ('menu-desfazer', 'menu-refazer'):
+            gatilho_id = {'type': ctx.triggered_id}
+        else:
+            gatilho_id = processar_cliques_padrao(ctx.inputs_list)
         if gatilho_id is None:
             raise PreventUpdate
 
@@ -94,6 +100,21 @@ def registrar_callbacks_abas(app, estado):
                 if estado.aba_do_id(gatilho_id['id']) == aba_ativa and aba_ativa is not None:
                     raise PreventUpdate          # já está na tela
                 aba_ativa = estado.abrir_do_projeto(gatilho_id['id'])
+            elif tipo in ('menu-desfazer', 'menu-refazer'):
+                # Desfazer/Refazer: o arquivo da aba volta (ou avança) um
+                # passo e a aba é redesenhada como numa troca de aba (os
+                # modos ligados se desligam, como ao trocar de aba).
+                refazer = tipo == 'menu-refazer'
+                if aba_ativa not in estado.arquivos:
+                    return so_mensagem(Feedback.info('Nenhum arquivo aberto para desfazer.'))
+                feito = estado.refazer(aba_ativa) if refazer else estado.desfazer(aba_ativa)
+                if not feito:
+                    return so_mensagem(Feedback.info(
+                        'Nada para refazer.' if refazer else 'Nada para desfazer neste arquivo.'))
+                restam = estado.pode_refazer(aba_ativa) if refazer else estado.pode_desfazer(aba_ativa)
+                acao = 'Refeito' if refazer else 'Desfeito'
+                mensagem = Feedback.info(f"{acao}: '{aba_ativa}' {'avançou' if refazer else 'voltou'} um passo "
+                                         f"({restam} {'para refazer' if refazer else 'para desfazer'}).")
             elif tipo == 'arvore-excluir':
                 abertas_antes = set(estado.arquivos)
                 nome, juntos = estado.excluir_do_projeto(gatilho_id['id'])

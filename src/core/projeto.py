@@ -498,18 +498,34 @@ class Projeto:
         arquivo.nome = info.nome
         return arquivo
 
-    def salvar(self, id_arquivo: str, arquivo: Arquivo, memoria: persistencia.Memoria | None = None) -> bool:
+    def salvar(self, id_arquivo: str, arquivo: Arquivo, memoria: persistencia.Memoria | None = None,
+               manter=()) -> bool:
         """
         Atualiza o trabalho feito no arquivo. O original não muda. Sem nada
         novo, não grava nem mexe na data de modificação: devolve False.
+        'manter': tabelas que ficam mesmo sem uso (passos do Desfazer).
         """
         with self._repo._trava(id_arquivo):
             self.arquivo_info(id_arquivo)          # NaoEncontrado se foi excluído
-            mudou = persistencia.salvar_arquivo(arquivo, self._pasta(id_arquivo), memoria)
+            mudou = persistencia.salvar_arquivo(arquivo, self._pasta(id_arquivo), memoria, manter)
         if mudou:
             with self._repo._banco() as banco:
                 self._tocar(banco, id_arquivo)
         return mudou
+
+    def ler_estado(self, id_arquivo: str) -> bytes | None:
+        """A foto do arquivo como está gravado agora (para o Desfazer)."""
+        with self._repo._trava(id_arquivo):
+            return persistencia.ler_estado(self._pasta(id_arquivo))
+
+    def restaurar_estado(self, id_arquivo: str, conteudo: bytes) -> Arquivo:
+        """Volta o arquivo para uma foto (Desfazer/Refazer) e devolve ele aberto."""
+        with self._repo._trava(id_arquivo):
+            self.arquivo_info(id_arquivo)          # NaoEncontrado se foi excluído
+            arquivo = persistencia.restaurar_estado(self._pasta(id_arquivo), conteudo)
+        with self._repo._banco() as banco:
+            self._tocar(banco, id_arquivo)
+        return arquivo
 
     def ler_original(self, id_arquivo: str) -> bytes | None:
         """O TXT/CSV enviado, byte a byte. None se o arquivo não veio de um."""

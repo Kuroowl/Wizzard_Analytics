@@ -140,6 +140,26 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fecharMenus(); });
 
+    // Ctrl+Z desfaz, Ctrl+Y (ou Ctrl+Shift+Z) refaz: clicam nos itens do
+    // menu Editar. Dentro de um campo de texto o atalho fica com o campo
+    // (desfaz o que foi digitado), como em qualquer programa.
+    document.addEventListener('keydown', function (e) {
+        if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+        var tecla = (e.key || '').toLowerCase();
+        var botao = null;
+        if (tecla === 'z' && !e.shiftKey) botao = 'menu-desfazer';
+        else if (tecla === 'y' || (tecla === 'z' && e.shiftKey)) botao = 'menu-refazer';
+        if (!botao) return;
+        var alvo = e.target;
+        if (alvo && (alvo.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName))) return;
+        var el = document.getElementById(botao);
+        if (!el) return;
+        e.preventDefault();
+        if (el.disabled) return;
+        fecharMenus();
+        el.click();
+    });
+
     // Divisória da árvore de arquivos ('#arvore-divisor', arvore_arquivos.py):
     // com a árvore aberta, arrastar em qualquer ponto dela (menos no botão
     // do meio) muda a largura da árvore. A largura fica guardada no
@@ -1126,6 +1146,16 @@ SCRIPT_PROJETO = r"""
     function mostrarSalvo(resposta) {
         if (resposta.headers.get('X-Arvore') && window.dash_clientside && window.dash_clientside.set_props) {
             window.dash_clientside.set_props('arvore-versao-store', {data: Date.now()});
+        }
+        // Desfazer/Refazer apagados quando a aba ativa não tem passo.
+        var passos = resposta.headers.get('X-Desfazer');
+        if (passos && window.dash_clientside && window.dash_clientside.set_props) {
+            var n = passos.split(',');
+            [['menu-desfazer', n[0]], ['menu-refazer', n[1]]].forEach(function (par) {
+                var botao = document.getElementById(par[0]);
+                var apagar = !(parseInt(par[1], 10) > 0);
+                if (botao && botao.disabled !== apagar) window.dash_clientside.set_props(par[0], {disabled: apagar});
+            });
         }
         var salvo = resposta.headers.get('X-Salvo');
         var alvo = document.getElementById('menubar-salvo');

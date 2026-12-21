@@ -28,6 +28,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import tempfile
 from dataclasses import fields, is_dataclass
 
@@ -252,7 +253,7 @@ def gravar_com_seguranca(caminho, conteudo: bytes) -> None:
 # Salvar
 # ============================================================================
 
-def salvar_arquivo(arquivo: Arquivo, pasta, memoria: Memoria | None = None) -> bool:
+def salvar_arquivo(arquivo: Arquivo, pasta, memoria: Memoria | None = None, manter=()) -> bool:
     """
     Salva (ou atualiza) o arquivo em 'pasta'. As tabelas vão primeiro e o
     arquivo.json por último; as que deixaram de ser usadas saem no fim.
@@ -260,6 +261,8 @@ def salvar_arquivo(arquivo: Arquivo, pasta, memoria: Memoria | None = None) -> b
 
     'memoria': a deste arquivo enquanto ele está aberto — sem mudança nos
     dados, salvar custa só montar o JSON.
+    'manter': códigos de tabelas que não podem sair mesmo sem uso agora
+    (as dos passos guardados para o Desfazer).
     """
     pasta = os.fspath(pasta)
     caminho = os.path.join(pasta, NOME_ESTADO)
@@ -269,10 +272,37 @@ def salvar_arquivo(arquivo: Arquivo, pasta, memoria: Memoria | None = None) -> b
     mudou = _ler(caminho) != conteudo
     if mudou:
         gravar_com_seguranca(caminho, conteudo)
-        _remover_tabelas_sem_uso(pasta, gravador.usadas)
+        _remover_tabelas_sem_uso(pasta, gravador.usadas | set(manter))
     if memoria is not None:
         memoria.codigos = gravador.codigos
     return mudou
+
+
+def ler_estado(pasta) -> bytes | None:
+    """O arquivo.json como está gravado (uma "foto" do arquivo, para o Desfazer)."""
+    return _ler(os.path.join(os.fspath(pasta), NOME_ESTADO))
+
+
+_CODIGO_TABELA = re.compile(rb'"([0-9a-f]{64})"')
+
+
+def tabelas_do_estado(conteudo: bytes) -> set:
+    """Os códigos das tabelas que uma foto (arquivo.json) usa."""
+    return {m.decode('ascii') for m in _CODIGO_TABELA.findall(conteudo or b'')}
+
+
+def restaurar_estado(pasta, conteudo: bytes) -> Arquivo:
+    """
+    Volta o arquivo para uma foto guardada (Desfazer/Refazer): grava o
+    arquivo.json dela e abre de novo. As tabelas dela precisam estar na
+    pasta (ver 'manter' em salvar_arquivo).
+    """
+    pasta = os.fspath(pasta)
+    faltam = [c for c in tabelas_do_estado(conteudo) if not os.path.exists(_caminho_tabela(pasta, c))]
+    if faltam:
+        raise ErroAoAbrir('Os dados desse passo não estão mais na pasta do projeto.')
+    gravar_com_seguranca(os.path.join(pasta, NOME_ESTADO), conteudo)
+    return abrir_arquivo(pasta)
 
 
 def _ler(caminho) -> bytes | None:
