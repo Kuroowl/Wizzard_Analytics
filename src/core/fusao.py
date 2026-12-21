@@ -64,22 +64,9 @@ def nome_curto(nome_arquivo: str) -> str:
     return os.path.splitext(nome_arquivo)[0] or nome_arquivo
 
 
-def _fontes(escolhas: list) -> list:
-    """
-    O nome que vai entre parênteses quando um rótulo repete, um por escolha.
-    Em geral é o nome curto do arquivo ('ensaio1'). Um arquivo criado pelo
-    Add to file já se chama '<análise> (<ensaio>)'; repetir isso dava
-    'Média móvel (Média móvel (ensaioA))', cortado na lista e igual nas duas
-    linhas. Para ele, usa o ensaio de onde a análise saiu ('ensaioA'), desde
-    que esse nome não seja o de outra escolha (senão os dois ficariam iguais).
-    """
-    curtos = [nome_curto(e.arquivo.nome) for e in escolhas]
-    preferidos = []
-    for escolha, curto in zip(escolhas, curtos):
-        mae = (escolha.arquivo.info or {}).get('analise_de')
-        preferidos.append(nome_curto(mae) if mae else curto)
-    return [pref if preferidos.count(pref) == 1 and (pref == curto or pref not in curtos) else curto
-            for pref, curto in zip(preferidos, curtos)]
+def _do_add_to_file(arquivo) -> bool:
+    """Arquivo criado pelo Add to file (o nome já é '<análise> (<ensaio>)')."""
+    return bool((arquivo.info or {}).get('analise_de'))
 
 
 # ============================================================================
@@ -138,6 +125,7 @@ class _Item:
     fonte: str            # nome curto do arquivo de origem
     origem: str           # origem do Canal em D
     status: StatusCanal = StatusCanal.VISIVEL
+    numerar: bool = False  # origem é um arquivo do Add to file: se repetir, '(1)', '(2)'
     formula: str | None = None
     prefs: object = None  # PreferenciasCanal de origem (copiada)
     papel: str = 'y'      # 'x' | 'y' | 'sigma'
@@ -257,8 +245,10 @@ def planejar_fusao(escolhas: list) -> PlanoFusao:
         itens.append(_Item(**kw))
         return len(itens) - 1
 
-    for escolha, fonte in zip(escolhas, _fontes(escolhas)):
+    for escolha in escolhas:
         arq = escolha.arquivo
+        fonte = nome_curto(arq.nome)
+        numerar = _do_add_to_file(arq)
         eixo_x = _x_da_escolha(escolha)
         colunas = _colunas_da_escolha(escolha, eixo_x)
         rotulo_x = arq.rotulo(eixo_x)
@@ -268,7 +258,7 @@ def planejar_fusao(escolhas: list) -> PlanoFusao:
             # O X da tabela de um arquivo fica VISÍVEL na lista (dá para
             # renomear e recalcular, ex.: deslocar o tempo); o x′ de uma
             # análise importada fica escondido (ela é fechada).
-            return novo_item(bloco=bloco, rotulo=rotulo_x, fonte=fonte, origem=ORIGEM_EIXO,
+            return novo_item(bloco=bloco, rotulo=rotulo_x, fonte=fonte, numerar=numerar, origem=ORIGEM_EIXO,
                              status=StatusCanal.VISIVEL if visivel else StatusCanal.OCULTO, papel='x',
                              ler=ler, arquivo=arq.nome, prefs=arq.preferencias.por_canal.get(eixo_x))
 
@@ -281,7 +271,7 @@ def planejar_fusao(escolhas: list) -> PlanoFusao:
             for coluna in colunas:
                 canal = arq.canais[coluna]
                 formula = f'{arq.nome}: {canal.formula}' if canal.formula else None
-                idx.append(novo_item(bloco=b, rotulo=canal.rotulo, fonte=fonte, origem=canal.origem
+                idx.append(novo_item(bloco=b, rotulo=canal.rotulo, fonte=fonte, numerar=numerar, origem=canal.origem
                                      if canal.origem != 'indice' else 'original',
                                      formula=formula, ler=lambda t=tabela, c=coluna: t[c].to_numpy(copy=True),
                                      prefs=arq.preferencias.por_canal.get(coluna),
@@ -299,7 +289,7 @@ def planejar_fusao(escolhas: list) -> PlanoFusao:
             b = len(blocos_brutos)
             serie = canal.serie
             ix = item_x(b, lambda s=serie: np.array(s.x, dtype=float))
-            iy = novo_item(bloco=b, rotulo=canal.rotulo, fonte=fonte, origem=ORIGEM_ANALISE,
+            iy = novo_item(bloco=b, rotulo=canal.rotulo, fonte=fonte, numerar=numerar, origem=ORIGEM_ANALISE,
                            formula=f'{arq.nome}: {canal.formula}' if canal.formula else None,
                            ler=lambda s=serie: np.array(s.y, dtype=float),
                            prefs=arq.preferencias.por_canal.get(nome_analise),
@@ -307,7 +297,7 @@ def planejar_fusao(escolhas: list) -> PlanoFusao:
                            erros_visiveis=set(canal.erros_visiveis))
             idx = [ix, iy]
             for tipo in erros_da_serie(serie):
-                idx.append(novo_item(bloco=b, rotulo=f'{PREFIXO_ERRO[tipo]} {canal.rotulo}', fonte=fonte,
+                idx.append(novo_item(bloco=b, rotulo=f'{PREFIXO_ERRO[tipo]} {canal.rotulo}', fonte=fonte, numerar=numerar,
                                      origem=ORIGEM_SIGMA, status=StatusCanal.OCULTO, papel='sigma', sigma_de=iy,
                                      arquivo=arq.nome, erro=tipo,
                                      ler=lambda s=serie, t=tipo: np.array(getattr(s, t), dtype=float)))
@@ -428,17 +418,27 @@ def _bloco_sincronizado(plano: PlanoFusao, sincronia: Sincronia, nomes: list, av
 def _resolver_rotulos(itens: list) -> None:
     """
     Rótulo que aparece em mais de um arquivo de origem ganha o nome do
-    arquivo: 'P1 (ensaio1)'. Se ainda repetir (ex.: duas análises com o
-    mesmo nome no mesmo arquivo), numera: 'P1 (ensaio1) (2)'.
+    arquivo: 'P1 (ensaio1)'. Se algum desses arquivos foi criado pelo Add
+    to file (o nome dele já é '<análise> (<ensaio>)' e daria 'Média móvel
+    (Média móvel (ensaioA))'), o grupo todo é numerado na ordem da fusão,
+    como no explorador de arquivos: 'Média móvel (1)', 'Média móvel (2)'.
+    Se ainda repetir (ex.: duas análises com o mesmo nome no mesmo
+    arquivo), numera: 'P1 (ensaio1) (2)'.
     Os X (escondidos, um por bloco) também ganham a origem se repetirem.
     """
     fontes_por_rotulo = {}
+    numerar_rotulo = {}
     for item in itens:
         if item.papel != 'sigma':
-            fontes_por_rotulo.setdefault(item.rotulo, set()).add(item.fonte)
+            fontes = fontes_por_rotulo.setdefault(item.rotulo, [])
+            if item.fonte not in fontes:
+                fontes.append(item.fonte)
+            numerar_rotulo[item.rotulo] = numerar_rotulo.get(item.rotulo, False) or item.numerar
     for item in itens:
-        if item.papel != 'sigma' and len(fontes_por_rotulo[item.rotulo]) > 1:
-            item.rotulo = f'{item.rotulo} ({item.fonte})'
+        fontes = fontes_por_rotulo.get(item.rotulo, [])
+        if item.papel != 'sigma' and len(fontes) > 1:
+            sufixo = str(fontes.index(item.fonte) + 1) if numerar_rotulo[item.rotulo] else item.fonte
+            item.rotulo = f'{item.rotulo} ({sufixo})'
     vistos = {}
     for item in itens:
         if item.papel == 'x':

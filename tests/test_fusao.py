@@ -461,7 +461,7 @@ class TestXDoArquivoEditavel(unittest.TestCase):
 
 
 class TestNomesDeArquivosDoAddToFile(unittest.TestCase):
-    """Fundir os arquivos criados pelo Add to file: o sufixo é o ensaio de origem."""
+    """Fundir arquivos criados pelo Add to file: nomes repetidos são numerados (1), (2)."""
 
     def setUp(self):
         from src.core.analise_arquivo import arquivo_da_analise
@@ -469,22 +469,18 @@ class TestNomesDeArquivosDoAddToFile(unittest.TestCase):
         self.fa = arquivo_da_analise(self.a, com_media_movel(self.a).nome)
         self.fb = arquivo_da_analise(self.b, com_media_movel(self.b).nome)
 
-    def rotulos(self, d):
-        return sorted(c.rotulo for c in d.canais.values() if c.origem in (ORIGEM_ANALISE, ORIGEM_EIXO))
+    def rotulos(self, d, origem):
+        return [c.rotulo for c in d.canais.values() if c.origem == origem]
 
-    def test_sufixo_vira_o_ensaio_de_origem(self):
+    def test_repetidos_viram_1_e_2(self):
         self.assertIn('(ensaioA)', self.fa.nome)          # o nome do arquivo já leva o ensaio
         d = fundir('D', [EscolhaFusao(self.fa, colunas=list(self.fa.blocos[0].colunas)[1:2]),
                          EscolhaFusao(self.fb, colunas=list(self.fb.blocos[0].colunas)[1:2])])
-        rotulos = self.rotulos(d)
-        self.assertTrue(all(r.count('(') == 1 for r in rotulos), rotulos)   # nada de '(... (ensaioA))'
-        self.assertTrue(any(r.endswith('(ensaioA)') for r in rotulos))
-        self.assertTrue(any(r.endswith('(ensaioB)') for r in rotulos))
+        analises = self.rotulos(d, ORIGEM_ANALISE)
+        base = self.fa.canais[list(self.fa.blocos[0].colunas)[1]].rotulo
+        self.assertEqual(analises, [f'{base} (1)', f'{base} (2)'])
+        self.assertEqual(sorted(self.rotulos(d, ORIGEM_EIXO)), ['t (1)', 't (2)'])
 
-    def test_com_o_proprio_ensaio_junto_mantem_o_nome_inteiro(self):
-        # ensaioA e o arquivo da média dele na mesma fusão: '(ensaioA)' ficaria
-        # igual nos dois, então o arquivo da média mantém o nome completo.
-        d = fundir('D', [EscolhaFusao(self.a, colunas=['temp']),
-                         EscolhaFusao(self.fa, colunas=list(self.fa.blocos[0].colunas)[1:2])])
-        rotulos = [c.rotulo for c in d.canais.values() if c.origem == ORIGEM_EIXO]
-        self.assertEqual(len(set(rotulos)), len(rotulos), rotulos)
+    def test_arquivos_comuns_continuam_com_o_nome_do_arquivo(self):
+        d = fundir('D', [EscolhaFusao(self.a, colunas=['temp']), EscolhaFusao(self.b, colunas=['temp'])])
+        self.assertIn('temp (ensaioA)', [c.rotulo for c in d.canais.values()])
