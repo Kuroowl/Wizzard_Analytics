@@ -148,3 +148,18 @@ class TestNoArquivoFundido(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestEstiloMarcador(unittest.TestCase):
+    """Marcadores no estilo do matplotlib (plotter.estilo_marcador)."""
+
+    def test_cada_tipo(self):
+        from src.core.plotting.plotter import COR_BORDA_MARCADOR, estilo_marcador
+        self.assertEqual(estilo_marcador('none', '#123456', 7)['size'], 0)
+        ponto = estilo_marcador('point', '#123456', 8)
+        self.assertEqual((ponto['symbol'], ponto['size'], ponto['line']['width']), ('circle', 4.0, 0))
+        fino = estilo_marcador('x-thin', '#123456', 8)
+        self.assertEqual((fino['symbol'], fino['line']['color']), ('x-thin', '#123456'))   # traço na cor da curva
+        for cheio in ('circle', 'x', 'cross', 'square', 'diamond', 'triangle-up'):
+            m = estilo_marcador(cheio, '#123456', 8)
+            self.assertEqual((m['color'], m['line']['color']), ('#123456', COR_BORDA_MARCADOR))   # face na cor, borda preta

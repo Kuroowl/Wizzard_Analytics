@@ -83,7 +83,7 @@ def arquivo_da_analise(arquivo: Arquivo, nome_canal: str, nome: str | None = Non
     prefs = arquivo.preferencias.por_canal.get(nome_canal)
     # Sem estilo escolhido: linha com pontos, como em "Análises do arquivo".
     novo.preferencias.por_canal[y] = copy.deepcopy(prefs) if prefs is not None else PreferenciasCanal(
-        espessura=1.5, marcador='circle', tamanho_marcador=5)
+        espessura=1.5, marcador='point', tamanho_marcador=5)
     novo.mover_para_eixo_x(x)
     novo.mover_para_eixo_y(y)
     novo.reabrir_grafico = True

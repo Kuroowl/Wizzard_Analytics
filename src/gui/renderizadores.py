@@ -419,14 +419,45 @@ OPCOES_ESTILO_LINHA = [
 # (PreferenciasCanal.marcador). Todas as combinações são possíveis:
 # linha sozinha, marcador sozinho (escolhendo 'none' na caixa Style),
 # ou linha + marcador juntos.
-OPCOES_MARCADOR = [
-    {'label': '', 'value': 'none'},
-    {'label': '●', 'value': 'circle'},
-    {'label': '■', 'value': 'square'},
-    {'label': '◆', 'value': 'diamond'},
-    {'label': '▲', 'value': 'triangle-up'},
-    {'label': 'X', 'value': 'x'},
+#
+# A lista segue o matplotlib: ponto '.', 'x' e '+' finos (só traço), um
+# traço que não se escolhe, e os que têm face: círculo 'o', 'X' e 'P'
+# cheios, quadrado, losango, triângulo. Cada opção é o desenho do marcador
+# (SVG em icones/system_icon/marcadores/), não texto. Os nomes do Plotly
+# são outros (estilo_marcador em plotter.py traduz): 'point' é um círculo
+# pequeno sem borda; 'x-thin'/'cross-thin' são os finos; 'x'/'cross' do
+# Plotly são os cheios. Nos que têm face, a face é a cor da curva e a borda
+# é preta.
+MARCADORES = [
+    # (valor, arquivo do desenho, nome para a dica)
+    ('point', 'ponto', 'Ponto (.)'),
+    ('x-thin', 'x-fino', 'x fino (x)'),
+    ('cross-thin', 'mais-fino', '+ fino (+)'),
+    None,                                               # separador
+    ('circle', 'circulo', 'Círculo (o)'),
+    ('x', 'x-cheio', 'X cheio (X)'),
+    ('cross', 'mais-cheio', '+ cheio (P)'),
+    ('square', 'quadrado', 'Quadrado (s)'),
+    ('diamond', 'losango', 'Losango (D)'),
+    ('triangle-up', 'triangulo', 'Triângulo (^)'),
 ]
+VALOR_SEPARADOR_MARCADOR = '__separador'
+
+
+def opcoes_marcador():
+    """Opções da caixa 'Marker'. Função, não constante: o desenho precisa do app (endereço do asset)."""
+    opcoes = [{'label': html.Span('nenhum', className='marcador-opcao marcador-nenhum', title='Sem marcador'),
+               'value': 'none'}]
+    for item in MARCADORES:
+        if item is None:
+            opcoes.append({'label': html.Div(className='marcador-separador'),
+                           'value': VALOR_SEPARADOR_MARCADOR, 'disabled': True})
+            continue
+        valor, arquivo, nome = item
+        opcoes.append({'label': html.Span(icone_colorido(f'system_icon/marcadores/{arquivo}.svg', tamanho=16),
+                                          className='marcador-opcao', title=nome),
+                       'value': valor})
+    return opcoes
 
 # Usado só como cor "de fábrica" quando o card 'Curva' abre sem nenhum
 # canal plotado (ver renderizar_painel_edicao) — não existe mais uma
@@ -945,7 +976,7 @@ def renderizar_painel_edicao(estado, aba_ativa, coluna_selecionada=None):
                 html.Label('Marker:', htmlFor='edicao-curva-marcador', className='painel-edicao-label'),
                 dcc.Dropdown(
                     id='edicao-curva-marcador',
-                    options=OPCOES_MARCADOR,
+                    options=opcoes_marcador(),
                     value=marcador_atual,
                     disabled=sem_canal,
                     clearable=False,

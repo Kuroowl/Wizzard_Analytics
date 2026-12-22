@@ -2507,3 +2507,10 @@
 .amostragem-olho-btn .toolbar-icone,
 .amostragem-acao-btn .toolbar-icone { background-color: currentColor; }
 .amostragem-acao-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+
+/* Caixa 'Marker': cada opção é o desenho do marcador (SVG), centrado;
+   o separador entre os sem borda e os com face é uma linha fina. */
+.marcador-opcao { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 18px; }
+.marcador-opcao .toolbar-icone-colorido { display: block; }
+.marcador-nenhum { color: var(--cor-texto-mudo); font-size: 11px; font-style: italic; }
+.marcador-separador { display: block; width: 72px; height: 1px; background: #9AA5B1; }

@@ -38,6 +38,31 @@ def cor_da_coluna(indice):
 TAMANHO_MARCADOR_PADRAO = 7
 
 
+# Marcadores (caixa 'Marker' do painel de edição, opcoes_marcador() em
+# renderizadores.py), nos moldes do matplotlib:
+#   'point'      '.'  círculo pequeno (metade do tamanho), sem borda
+#   'x-thin'     'x'  e 'cross-thin' '+': só traço, na cor da curva
+#   os demais (circle 'o', x 'X', cross 'P', square, diamond, triangle-up)
+#                     têm face: face na cor da curva, borda preta.
+MARCADORES_SO_TRACO = ('x-thin', 'cross-thin')
+COR_BORDA_MARCADOR = '#000000'
+ESPESSURA_BORDA_MARCADOR = 0.8
+ESPESSURA_TRACO_MARCADOR = 1.5
+
+
+def estilo_marcador(marcador, cor, tamanho):
+    """O dict 'marker' do Plotly para um marcador da lista (ou nenhum)."""
+    if not marcador or marcador == 'none' or marcador.startswith('__'):     # '__separador' da lista
+        return dict(color=cor, symbol='circle', size=0)
+    if marcador == 'point':
+        return dict(color=cor, symbol='circle', size=max(2.0, (tamanho or 0) * 0.5), line=dict(width=0))
+    if marcador in MARCADORES_SO_TRACO:
+        return dict(color=cor, symbol=marcador, size=tamanho,
+                    line=dict(color=cor, width=ESPESSURA_TRACO_MARCADOR))
+    return dict(color=cor, symbol=marcador, size=tamanho,
+                line=dict(color=COR_BORDA_MARCADOR, width=ESPESSURA_BORDA_MARCADOR))
+
+
 def resolver_modo(estilo_linha, marcador):
     """
     Combina o que foi escolhido na caixa 'Style' (estilo_linha) e na
@@ -547,12 +572,11 @@ def construir_figura_serie_temporal(estado, aba_ativa):
             estilo_curva, marcador_curva = prefs.estilo_linha, prefs.marcador
             espessura, tamanho_marcador = prefs.espessura, prefs.tamanho_marcador
         elif analise_importada:          # como as análises de 'Análises do arquivo'
-            estilo_curva, marcador_curva, espessura, tamanho_marcador = 'solid', 'circle', 1.5, 5
+            estilo_curva, marcador_curva, espessura, tamanho_marcador = 'solid', 'point', 1.5, 5
         else:
             estilo_curva, marcador_curva = 'solid', 'none'
             espessura, tamanho_marcador = 1.0, TAMANHO_MARCADOR_PADRAO
         modo = resolver_modo(estilo_curva, marcador_curva)
-        tem_marcador = marcador_curva and marcador_curva != 'none'
 
         _desenhar_faixa_sigma(fig, x_valores, y_valores, erros[ERRO_SIGMA], cor_curva, rotulo)
         fig.add_trace(go.Scatter(
@@ -565,16 +589,10 @@ def construir_figura_serie_temporal(estado, aba_ativa):
                 width=espessura,
                 dash=(estilo_curva if estilo_curva != 'none' else 'solid'),
             ),
-            marker=dict(
-                color=cor_curva,
-                symbol=(marcador_curva if tem_marcador else 'circle'),
-                # Tamanho 0 quando não há marcador escolhido — cobre o caso
-                # raro de 'mode' cair no fallback 'markers' (ver
-                # resolver_modo) por style e marker estarem os dois em
-                # 'none': sem isso, um marcador 'circle' apareceria sozinho
-                # mesmo sem o usuário ter pedido.
-                size=(tamanho_marcador if tem_marcador else 0),
-            ),
+            # Tamanho 0 quando não há marcador escolhido — cobre o caso raro
+            # de 'mode' cair no fallback 'markers' (ver resolver_modo) por
+            # style e marker estarem os dois em 'none'.
+            marker=estilo_marcador(marcador_curva, cor_curva, tamanho_marcador),
             # Análise importada (arquivo fundido): erro padrão em barras (o
             # σ é a faixa desenhada antes) — cada um só se estiver ligado.
             error_y=_barras_erro_padrao(erros[ERRO_PADRAO], cor_curva),
@@ -734,15 +752,13 @@ def _desenhar_canais_derivados(fig, arquivo, eixo_x, n_colunas):
             estilo, marcador = prefs.estilo_linha, prefs.marcador
             espessura, tamanho = prefs.espessura, prefs.tamanho_marcador
         else:
-            estilo, marcador, espessura, tamanho = 'solid', 'circle', 1.5, 5
-        tem_marcador = marcador and marcador != 'none'
+            estilo, marcador, espessura, tamanho = 'solid', 'point', 1.5, 5
         _desenhar_faixa_sigma(fig, x, y, erros[ERRO_SIGMA], cor, nome)
         fig.add_trace(go.Scatter(
             x=x, y=y, mode=resolver_modo(estilo, marcador), name=canal.rotulo,
             legendgroup=(nome if erros[ERRO_SIGMA] is not None else None),
             line=dict(color=cor, width=espessura, dash=(estilo if estilo != 'none' else 'solid')),
-            marker=dict(color=cor, symbol=(marcador if tem_marcador else 'circle'),
-                        size=(tamanho if tem_marcador else 0)),
+            marker=estilo_marcador(marcador, cor, tamanho),
             error_y=_barras_erro_padrao(erros[ERRO_PADRAO], cor),
         ))
 
