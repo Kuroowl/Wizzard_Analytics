@@ -140,6 +140,31 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fecharMenus(); });
 
+    // Caixas em grade do painel (Marker, Style: _seletor_grade em
+    // renderizadores.py): clicar no botão abre/fecha a grade (e fecha a
+    // outra); escolher uma opção, clicar fora ou Esc fecha. O valor em si é
+    // trocado por um callback (callbacks/edicao.py).
+    document.addEventListener('click', function (e) {
+        var alvo = e.target.closest ? e.target : null;
+        if (!alvo) return;
+        var gatilho = alvo.closest('.grade-gatilho');
+        var aberto = document.querySelector('.grade-seletor.aberto');
+        if (gatilho) {
+            var seletor = gatilho.closest('.grade-seletor');
+            if (gatilho.disabled || seletor.classList.contains('desabilitado')) return;
+            if (aberto && aberto !== seletor) aberto.classList.remove('aberto');
+            seletor.classList.toggle('aberto');
+            return;
+        }
+        if (aberto && (alvo.closest('.grade-opcao') || !alvo.closest('.grade-opcoes'))) {
+            aberto.classList.remove('aberto');
+        }
+    });
+    document.addEventListener('keydown', function (e) {
+        var aberto = document.querySelector('.grade-seletor.aberto');
+        if (e.key === 'Escape' && aberto) aberto.classList.remove('aberto');
+    });
+
     // Ctrl+Z desfaz, Ctrl+Y (ou Ctrl+Shift+Z) refaz: clicam nos itens do
     // menu Editar. Dentro de um campo de texto o atalho fica com o campo
     // (desfaz o que foi digitado), como em qualquer programa.

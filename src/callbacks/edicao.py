@@ -4,7 +4,7 @@ preferências de curva, eixos, ticks e outros (grade/fundo) — incluindo os
 controles genéricos do painel (seções recolhíveis, stepper, cadeado de
 limite, toggle, seletor de cor RGB/HSV).
 """
-from dash import Input, Output, State, ctx, MATCH
+from dash import ALL, Input, Output, State, ctx, MATCH
 from dash.exceptions import PreventUpdate
 
 from src.callbacks._comum import classe_painel_direito, estados_toolbar
@@ -16,6 +16,36 @@ from src.gui.renderizadores import (
 
 
 def registrar_callbacks_edicao(app, estado):
+
+    # Caixas 'Marker' e 'Style' em grade (_seletor_grade em
+    # renderizadores.py): clicar num desenho troca o valor do dropdown
+    # escondido de cada uma, que o resto do painel já lê. Só vale clique de
+    # verdade (n_clicks > 0): a grade nasce de novo quando o painel é
+    # redesenhado e isso não pode escolher nada. Outro callback põe a
+    # classe 'valor-<valor>' no seletor: o CSS mostra o desenho atual no
+    # botão e destaca o escolhido na grade.
+    for campo, id_valor in (('marcador', 'edicao-curva-marcador'), ('estilo', 'edicao-curva-estilo')):
+        app.clientside_callback(
+            """function () {
+                const c = window.dash_clientside.callback_context;
+                const t = c.triggered_id;
+                if (!t || !t.valor || !(c.triggered[0] && c.triggered[0].value > 0)) {
+                    return window.dash_clientside.no_update;
+                }
+                return t.valor;
+            }""",
+            Output(id_valor, 'value', allow_duplicate=True),
+            Input({'type': 'grade-opcao', 'campo': campo, 'valor': ALL}, 'n_clicks'),
+            prevent_initial_call=True,
+        )
+        app.clientside_callback(
+            f"""function (valor, desabilitado) {{
+                return 'grade-seletor grade-{campo} valor-' + (valor || 'none') + (desabilitado ? ' desabilitado' : '');
+            }}""",
+            Output(f'edicao-{campo}-seletor', 'className'),
+            Input(id_valor, 'value'),
+            State(id_valor, 'disabled'),
+        )
 
     @app.callback(
         Output('edicao-curva-dado-atual', 'data'),

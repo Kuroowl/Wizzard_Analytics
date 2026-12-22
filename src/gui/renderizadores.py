@@ -1,4 +1,4 @@
-from dash import dcc, html
+from dash import dcc, get_asset_url, html
 
 from src.core.arquivo import ORIGEM_ANALISE, ORIGEM_EIXO, ORIGEM_INDICE
 from src.gui.analises import linhas_analises_no_y
@@ -403,13 +403,14 @@ def renderizar_area_grafico(estado):
 # padrão de uma curva nova continua sendo 'solid' (linha contínua),
 # não esta opção em branco — ver PreferenciasCanal.estilo_linha em
 # src/core/arquivo.py.
-OPCOES_ESTILO_LINHA = [
-    {'label': '', 'value': 'none'},
-    {'label': '──', 'value': 'solid'},
-    {'label': '··', 'value': 'dot'},
-    {'label': '––', 'value': 'dash'},
-    {'label': '–·', 'value': 'dashdot'},
+ESTILOS_LINHA = [
+    # (valor, desenho em icones/system_icon/linhas/, nome para a dica)
+    ('solid', 'continua', 'Linha contínua'),
+    ('dot', 'pontilhada', 'Pontilhada'),
+    ('dash', 'tracejada', 'Tracejada'),
+    ('dashdot', 'traco-ponto', 'Traço e ponto'),
 ]
+OPCOES_ESTILO_LINHA = [{'label': v, 'value': v} for v in ['none'] + [e[0] for e in ESTILOS_LINHA]]
 
 # Opções da caixa 'Marker' do painel de edição da curva — INDEPENDENTE
 # da caixa 'Style': escolher um marcador aqui não troca o estilo da
@@ -420,8 +421,8 @@ OPCOES_ESTILO_LINHA = [
 # linha sozinha, marcador sozinho (escolhendo 'none' na caixa Style),
 # ou linha + marcador juntos.
 #
-# A lista segue o matplotlib: ponto '.', 'x' e '+' finos (só traço), um
-# traço que não se escolhe, e os que têm face: círculo 'o', 'X' e 'P'
+# A lista segue o matplotlib: ponto '.', 'x' e '+' finos (só traço) e
+# os que têm face: círculo 'o', 'X' e 'P'
 # cheios, quadrado, losango, triângulo. Cada opção é o desenho do marcador
 # (SVG em icones/system_icon/marcadores/), não texto. Os nomes do Plotly
 # são outros (estilo_marcador em plotter.py traduz): 'point' é um círculo
@@ -433,7 +434,7 @@ MARCADORES = [
     ('point', 'ponto', 'Ponto (.)'),
     ('x-thin', 'x-fino', 'x fino (x)'),
     ('cross-thin', 'mais-fino', '+ fino (+)'),
-    None,                                               # separador
+    # daqui em diante, os que têm face (na grade: 2ª e 3ª linhas)
     ('circle', 'circulo', 'Círculo (o)'),
     ('x', 'x-cheio', 'X cheio (X)'),
     ('cross', 'mais-cheio', '+ cheio (P)'),
@@ -441,23 +442,58 @@ MARCADORES = [
     ('diamond', 'losango', 'Losango (D)'),
     ('triangle-up', 'triangulo', 'Triângulo (^)'),
 ]
-VALOR_SEPARADOR_MARCADOR = '__separador'
-
-
 def opcoes_marcador():
-    """Opções da caixa 'Marker'. Função, não constante: o desenho precisa do app (endereço do asset)."""
-    opcoes = [{'label': html.Span('nenhum', className='marcador-opcao marcador-nenhum', title='Sem marcador'),
-               'value': 'none'}]
-    for item in MARCADORES:
-        if item is None:
-            opcoes.append({'label': html.Div(className='marcador-separador'),
-                           'value': VALOR_SEPARADOR_MARCADOR, 'disabled': True})
-            continue
-        valor, arquivo, nome = item
-        opcoes.append({'label': html.Span(icone_colorido(f'system_icon/marcadores/{arquivo}.svg', tamanho=16),
-                                          className='marcador-opcao', title=nome),
-                       'value': valor})
-    return opcoes
+    """Valores da caixa escondida 'edicao-curva-marcador' (quem mostra é seletor_marcador)."""
+    return [{'label': v, 'value': v} for v in ['none'] + [m[0] for m in MARCADORES]]
+
+
+def _seletor_grade(campo, id_valor, opcoes_valor, itens, valor_atual, desabilitado):
+    """
+    Caixa do painel que, em vez de lista, abre uma grade de desenhos (Marker
+    e Style). Um botão mostra o desenho do valor atual (centrado); a grade
+    tem a largura da caixa e os desenhos se arrumam sozinhos em quantas
+    colunas couberem. O valor continua num dcc.Dropdown escondido (id_valor),
+    que os callbacks já leem; clicar num desenho troca esse valor
+    (callbacks/edicao.py, clientside). Abrir/fechar: scripts_js.py.
+    itens: [(valor, desenho, nome para a dica)].
+    """
+    return html.Div(
+        id=f'edicao-{campo}-seletor',
+        className=f'grade-seletor grade-{campo} valor-{valor_atual or "none"}' + (' desabilitado' if desabilitado else ''),
+        children=[
+            dcc.Dropdown(id=id_valor, options=opcoes_valor, value=valor_atual, disabled=desabilitado,
+                         clearable=False, searchable=False, style={'display': 'none'}),
+            html.Button(
+                [html.Span(desenho, className=f'grade-mostra m-{v}') for v, desenho, _ in itens]
+                + [html.Span(className='grade-gatilho-seta')],
+                id=f'edicao-{campo}-gatilho', className='grade-gatilho', disabled=desabilitado, n_clicks=0,
+                **{'aria-haspopup': 'listbox'}),
+            html.Div(className='grade-opcoes', role='listbox', children=[
+                html.Button(desenho, id={'type': 'grade-opcao', 'campo': campo, 'valor': v},
+                            className=f'grade-opcao m-{v}', title=nome, n_clicks=0)
+                for v, desenho, nome in itens
+            ]),
+        ])
+
+
+def _desenho_nenhum():
+    return html.Span('∅', className='grade-nenhum')
+
+
+def seletor_marcador(marcador_atual, desabilitado):
+    """Caixa 'Marker': nenhum, os sem borda e os com face (ordem de MARCADORES)."""
+    itens = [('none', _desenho_nenhum(), 'Sem marcador')] + [
+        (v, icone_colorido(f'system_icon/marcadores/{a}.svg', tamanho=16), nome) for v, a, nome in MARCADORES]
+    return _seletor_grade('marcador', 'edicao-curva-marcador', opcoes_marcador(), itens, marcador_atual, desabilitado)
+
+
+def seletor_estilo_linha(estilo_atual, desabilitado):
+    """Caixa 'Style': sem linha e os traços (ordem de ESTILOS_LINHA)."""
+    itens = [('none', _desenho_nenhum(), 'Sem linha (só o marcador)')] + [
+        (v, html.Img(src=get_asset_url(f'icones/system_icon/linhas/{a}.svg'), className='grade-linha', alt=nome), nome)
+        for v, a, nome in ESTILOS_LINHA]
+    return _seletor_grade('estilo', 'edicao-curva-estilo', OPCOES_ESTILO_LINHA, itens, estilo_atual, desabilitado)
+
 
 # Usado só como cor "de fábrica" quando o card 'Curva' abre sem nenhum
 # canal plotado (ver renderizar_painel_edicao) — não existe mais uma
@@ -961,28 +997,12 @@ def renderizar_painel_edicao(estado, aba_ativa, coluna_selecionada=None):
                 _seletor_cor(cor_atual, 'curva'),
             ]),
             html.Div(className='painel-edicao-subcampo', children=[
-                html.Label('Style:', htmlFor='edicao-curva-estilo', className='painel-edicao-label'),
-                dcc.Dropdown(
-                    id='edicao-curva-estilo',
-                    options=OPCOES_ESTILO_LINHA,
-                    value=estilo_atual,
-                    disabled=sem_canal,
-                    clearable=False,
-                    searchable=False,
-                    className='painel-edicao-dropdown painel-edicao-dropdown-estilo',
-                ),
+                html.Label('Style:', htmlFor='edicao-estilo-gatilho', className='painel-edicao-label'),
+                seletor_estilo_linha(estilo_atual, sem_canal),
             ]),
             html.Div(className='painel-edicao-subcampo', children=[
-                html.Label('Marker:', htmlFor='edicao-curva-marcador', className='painel-edicao-label'),
-                dcc.Dropdown(
-                    id='edicao-curva-marcador',
-                    options=opcoes_marcador(),
-                    value=marcador_atual,
-                    disabled=sem_canal,
-                    clearable=False,
-                    searchable=False,
-                    className='painel-edicao-dropdown painel-edicao-dropdown-marcador',
-                ),
+                html.Label('Marker:', htmlFor='edicao-marcador-gatilho', className='painel-edicao-label'),
+                seletor_marcador(marcador_atual, sem_canal),
             ]),
         ]),
 
